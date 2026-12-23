@@ -1,0 +1,20 @@
+# OmniView — Technology Stack
+
+**Status:** Active baseline (GPUI + Rust, verified on CachyOS Linux `x86_64`, `rustc 1.100.1`).
+
+| Layer | Technology | Status | Notes |
+|---|---|---|---|
+| Desktop UI | `gpui = "=0.3.0"`, `gpui_platform = "=0.3.0"` | Pinned & built | Apache-2.0; Wayland/X11 + `wgpu` 31.0.1 + `accesskit_unix`. |
+| Language & Build | Rust stable (Edition 2024), Cargo workspace | Active | `unsafe_code = "deny"`, `clippy -D warnings`. |
+| Core Errors / Logs | `thiserror = "2.0.21"`, `anyhow = "1.0.104"`, `tracing = "0.1.44"` | Active | Privacy-safe path & secret redaction. |
+| Persistence | `rusqlite = "0.43.0"` (system `sqlite3`), `serde`/`serde_json = "1.0.157"` | Active | Atomic session JSON + SQLite history. |
+| Markdown | `pulldown-cmark = "0.13.6"` (`default-features = false`) | Active | Pure Rust, CommonMark + GFM. |
+| Syntax Highlight | `syntect = "5.3.0"` (`default-fancy`) | Active | Pure Rust (no Oniguruma C lib). |
+| Structured Data | `serde_json = "1.0.157"`, `yaml-rust = "0.4.5"`, `toml`, `quick-xml` | Active / Phase C | All already present in `Cargo.lock`. |
+| PDF Engine | `pdfium-render` + pinned `libpdfium` binary | Candidate (Phase D) | Late-bound; not installed locally yet; dedicated worker thread required. |
+| Spreadsheets | `calamine` | Candidate (Phase G) | Read-only cached values + formula strings (no recalc). |
+| Archives / Images | `zip`, `image` | Candidate (Phases F–I) | Wrap with `document-security` limits. |
+| Future Android | Kotlin + Jetpack Compose + Rust core FFI | Deferred (Phase 10) | Separate native mobile UI; not GPUI. |
+
+## Host Prerequisites Verified (Linux)
+Wayland, XCB/X11, `xkbcommon`, Vulkan Loader, Fontconfig, FreeType2, HarfBuzz, OpenSSL, SQLite3, zstd, D-Bus, GTK4/AT-SPI. `libpdfium.so` is not yet installed locally.

@@ -1,0 +1,17 @@
+[package]
+name = "omniview-document-registry"
+description = "Lazy format registration, bounded header sniffing, and module dispatch for OmniView."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+omniview-core.workspace = true
+omniview-document-jobs.workspace = true
+omniview-document-model.workspace = true
+omniview-document-security.workspace = true
+omniview-document-source.workspace = true
+
+[lints]
+workspace = true

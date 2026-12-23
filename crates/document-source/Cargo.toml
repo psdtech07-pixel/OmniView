@@ -1,0 +1,13 @@
+[package]
+name = "omniview-document-source"
+description = "Platform-independent document source abstraction (local files, memory buffers, future SAF URIs)."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+omniview-core.workspace = true
+
+[lints]
+workspace = true

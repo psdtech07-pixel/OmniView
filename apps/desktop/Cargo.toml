@@ -1,0 +1,38 @@
+[package]
+name = "omniview-desktop"
+description = "GPUI-based desktop shell for OmniView."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[[bin]]
+name = "omniview"
+path = "src/main.rs"
+
+[dependencies]
+anyhow.workspace = true
+gpui.workspace = true
+gpui_platform = { workspace = true, features = ["wayland", "x11"] }
+image.workspace = true
+omniview-core.workspace = true
+omniview-document-editor.workspace = true
+omniview-document-jobs.workspace = true
+omniview-document-model.workspace = true
+omniview-document-registry.workspace = true
+omniview-document-security.workspace = true
+omniview-document-session.workspace = true
+omniview-document-source.workspace = true
+omniview-format-markdown.workspace = true
+omniview-format-media.workspace = true
+omniview-format-office.workspace = true
+omniview-format-pdf.workspace = true
+omniview-format-spreadsheet.workspace = true
+omniview-format-structured-data.workspace = true
+omniview-format-text.workspace = true
+omniview-platform.workspace = true
+tracing.workspace = true
+zeroize.workspace = true
+
+[lints]
+workspace = true

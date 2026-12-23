@@ -1,0 +1,17 @@
+[package]
+name = "omniview-document-session"
+description = "UI-independent atomic session persistence, recent files, and favorites store for OmniView."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+omniview-core.workspace = true
+rusqlite.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+tracing.workspace = true
+
+[lints]
+workspace = true

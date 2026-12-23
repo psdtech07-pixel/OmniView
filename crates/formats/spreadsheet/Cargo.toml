@@ -1,0 +1,21 @@
+[package]
+name = "omniview-format-spreadsheet"
+description = "UI-independent CSV, TSV, XLSX, and ODS spreadsheet reader with CSV export for OmniView."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+flate2.workspace = true
+omniview-core.workspace = true
+omniview-document-jobs.workspace = true
+omniview-document-model.workspace = true
+omniview-document-registry.workspace = true
+omniview-document-security.workspace = true
+omniview-document-source.workspace = true
+quick-xml.workspace = true
+thiserror.workspace = true
+
+[lints]
+workspace = true

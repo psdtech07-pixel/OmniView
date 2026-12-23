@@ -1,0 +1,63 @@
+# OmniView — Implementation Plan & Progress
+
+**Baseline:** Phases 1, 2, 3, and Markdown (Phase 5 of prior numbering) are built and verified. Phases A–J below represent the complete v1.0 roadmap.
+
+## Phases
+- [x] **Phase A — Workspace Stabilization & Doc Consolidation**
+  - Consolidated `docs/` into canonical structure; archived superseded drafts.
+  - Preserved all existing crates, features, and baseline tests.
+- [x] **Phase B — Shared Editor Infrastructure (`crates/document-editor`)**
+  - Implemented & tested: `TextEditor` (buffer, cursor/arrow `Up`/`Down`/`Left`/`Right`/`PageUp`/`PageDown`/`Home`/`End`/`Delete`, `set_cursor_line_col`, undo/redo, auto-indent, find/replace, dirty state, external change detection, atomic Save/Save As, crash-recovery snapshots).
+  - Wired into `apps/desktop` for Markdown, Structured Data, and TXT/LOG: `ToggleEditMode` (`Ctrl+E`), live keyboard editing via `apply_editor_key` with `key_char` (Shift+uppercase, punctuation, Unicode), click-to-jump-line + auto-scroll-to-caret in TXT/LOG, caret (`▏`) rendering, `Undo`/`Redo` (`Ctrl+Z`/`Ctrl+Shift+Z`), `Save` (`Ctrl+S`), `Save As` (`Ctrl+Shift+S` native path dialog), dirty-state indicator, and automatic recovery draft writes cleared on save.
+  - Known minor follow-ups (tracked for later UI polish): character-column hit-testing inside clicked source lines, interactive Replace input UI (engine `replace_all` is tested), and restart recovery-restore prompt dialog.
+- [x] **Phase C — JSON, YAML, TOML & XML Editors + Tree Inspection (`crates/formats/structured-data`)**
+  - Implemented & tested: async loading via `FormatRegistry`, `syntect` source highlighting, validation with line/col diagnostics, pretty-formatting (`Ctrl+Shift+F`), collapsible tree inspector with value copy, live source editing, Undo/Redo, Save/Save As.
+  - Formats: **JSON** (`serde_json`), **YAML** (`yaml-rust`), **TOML** (`toml`), and **XML** (`quick-xml` with `MAX_TREE_DEPTH` guard and DOCTYPE/DTD blocked against XXE).
+  - Large-file performance fix: eliminated O(N²) `to_string_pretty` in tree building, capped container children at `500` with omitted-count summary nodes, auto-collapsed `depth >= 1` for trees `> 120` nodes, skipped eager `syntect` highlighting `> 256 KiB`, and virtualized both Source and Tree panes with `gpui::uniform_list`.
+- [x] **UI/UX Redesign — Papers Simplicity + Okular Functionality (`DESIGN.md` v3.0)**
+  - Warm archival desk/paper theme (`Ink Teal` accent), unified 44px header with lifted document tabs + drag reorder + unsaved indicator + `⋯` overflow menu, format-aware 38px contextual bar with segmented pills, contextual drag-resizable sidebar (`Contents` / `Library`, ready for PDF `Pages`/`Marks`/`Notes`), serene Library start view with Pinned & Recent list, `Ctrl+I` Document Properties modal, paper-sheet Markdown & Structured Data canvases, and quiet human-readable status bar.
+- [~] **Phase D — Advanced PDF Reader (Okular reference)**
+  - [x] **D1 — Core Reader & Navigation:** `crates/formats/pdf` (`pdfium-render = "=0.9.8"`, non-V8 `libpdfium.so` `chromium/8218`), shared process-wide PDFium worker + bounded 128 MiB `LruByteCache`, GPUI viewer (`Continuous`/`Single`/`Facing`/`Book`, `RTL`, zoom `25%–400%`, `Fit W`/`Fit P`, `90°` rotation, unified `◀ 1 / N ▶` + arrow/`PageUp`/`PageDown`/`Home`/`End` nav, scrollable tab strip with `‹`/`›`, adaptive sidebar icon/text tabs, `320px` thumbnails, `Contents` outline, `Marks` bookmarks, `Ctrl+F` highlighted search, clickable links, zeroized password prompt, `Ctrl+I` metadata/permissions + safe attachment extraction).
+  - [x] **D2 — Annotations, Colours & Save/Discard (8/8 real PDFium tests):**
+    - [x] Fixed `pdfium-render =0.9.8` wrong CCW `QuadPoints` order (`PdfQuadPoints::from_rect()`) → ISO 32000-1 `(TL, TR, BL, BR)` so `Highlight`, `Underline`, `Strikeout`, and `Squiggly` render visibly live & after Save As + reopen (verified by strict per-rect pixel diffs across all 8 `kind × Text/Area` combos).
+    - [x] Fixed `pdfium-render =0.9.8` default `FPDF_REVERSE_BYTE_ORDER = true` R/B channel swap (`set_reverse_byte_order(false)`) so PDF pages & yellow highlights render true colours in GPUI BGRA (verified by BGR pixel assertion).
+    - [x] Fixed `extract_page_text()` dropping text on `90°/270°` rotated pages (iterates `text.chars()` instead of `text.all()` which passed rotated `page.page_size()` to `FPDFText_GetBoundedText`).
+    - [x] Separated independent `[ Text | Area ]` selection mode (shared `PdfSelectionTarget` pipeline) from markup tools and Insert tools (`Add Text` / `FreeText`, `Note` / `TextNote`, `Draw` / `Ink`, `Rect` / `Square`).
+    - [x] MS-Word-style inline draggable, resizable, live-typed `FreeText` box on the PDF sheet (move handle, resize corner, font size `8–72 pt`, colour cycler, `Ctrl+Enter`/click-outside save, safe classic-`xref` `/DA` + `/BS << /W 0 >>` incremental patch, persisted `/Rect`).
+    - [x] Fixed `key_char` keyboard typing in both inline text box and `Sticky Note` modal (Shift+uppercase, punctuation, Unicode), AP-safe colour read/recreate workaround, 7-preset colour palette, `Notes` sidebar distinction/edit/delete, conditional `Save As…` (reopen-verified), and `Discard` confirmation baseline reload.
+    - [x] Perf optimization: skip full `doc.save_to_bytes()` in `collect_all_annotations()` unless a `FreeText` annotation actually exists.
+  - [x] **D3 — Productivity, Shapes & Page Operations:**
+    - [x] Per-document reading-position persistence (`page`, `zoom`, `rotation`, `layout`) in SQLite `reading_positions` (`HistoryStore`, restores on open, saves on tab close/exit; unit tested).
+    - [x] Freehand `Ink` (`Draw`) and `Square` (`Rect`) annotations in engine + toolbar + `Notes` sidebar (verified by real PDFium pixel-diff test).
+    - [x] Non-destructive **Organize Pages…** modal (`⋯` menu): extract range (`parse_page_spec`), reorder (`↑`/`↓`), permanent rotate (`↻ +90°`), remove pages, and `Merge PDF…` — always exports atomically to a new file without touching the original (verified by real PDFium tests).
+    - [x] Annotation **Undo / Redo** (`↩` / `↪` buttons + `Ctrl+Z` / `Ctrl+Shift+Z`) backed by bounded PDFium byte snapshots (`save_bytes` / `replace_bytes`, max 16 steps / 64 MiB), clearing dirty state when undone back to baseline and clearing stacks on `Save As…` / `Discard`.
+    - [x] **Sticky Note (`TextNote`) fix:** parsed persisted `/C [r g b]` entries for `/Subtype /Text` (avoiding PDFium's hardcoded yellow note icon colour), rendered clickable coloured pin overlays on the PDF page (hover preview + click-to-edit), and added a `Delete` button inside the Edit Sticky Note modal.
+    - [ ] Custom RGB hex colour input & exact anchor-relative colour popover positioning.
+    - [ ] Cross-page text selection & markup spanning two pages.
+    - [ ] Stamps, circles/lines/arrows, printing, and interactive form filling.
+  - [ ] **D4 — Digital Signatures:** signature inspection and cryptographic verification (never display unverified signatures as verified).
+- [x] **Phase E — TXT & LOG Reader/Editor (`crates/formats/text`)**
+  - GNOME Text Editor-inspired calm monospace paper sheet using `gpui::uniform_list` virtualization (`apps/desktop/src/views/text.rs`).
+  - Automatic encoding detection (`UTF-8`, `UTF-8 BOM`, `UTF-16 LE/BE`, `Latin-1` fallback) + live encoding switcher pill, CRLF/CR normalization, bounded `4 MiB` read-only preview banner for huge files, `#` line-number gutter toggle, `Wrap` toggle, subtle log severity colouring (`ERROR`/`WARN`/`DEBUG`), case-insensitive `Ctrl+F` search next/prev, selection & clipboard copy, and lightweight editing via `document-editor` (`Read | Edit`, Undo/Redo, atomic `Save`/`Save As…`, crash recovery).
+- [x] **Phase F — Images & Comics (`crates/formats/media`)**
+  - **Images (PNG, JPEG, WebP, GIF, TIFF, BMP):** Loupe/Papers-inspired viewer with `Fit` / `1:1` actual size, zoom (`10%–800%`), lossless `90°` rotate (`↺`/`↻`), scrollable pan canvas, dimensions/file-size metadata in `Ctrl+I`, native BGRA output, and `max_image_pixels` memory-bomb guard.
+  - **Comics (CBZ):** pure-safe-Rust ZIP reader (`STORE` + `DEFLATE` via `flate2` `rust_backend`, zero new crates) with natural alphanumeric page sorting, `__MACOSX`/hidden entry filtering, Zip-Slip & decompression-bomb guards via `document-security`, lazy 64 MiB LRU page cache, `Single` / `Scroll` / `Spread` layouts, `RTL` manga reading order, arrow/`PageUp`/`PageDown`/`Home`/`End`/`Space` nav, lazy `Pages` thumbnail sidebar, and SQLite reading-position restore. (CBR/RAR magic cleanly detected and reported as unsupported offline format without bundling non-free `unrar`.)
+- [x] **Phase G — Spreadsheets (`crates/formats/spreadsheet`)**
+  - Pure-safe-Rust **CSV / TSV** (RFC-4180), **XLSX / XLSM** (read-only, macros never executed), and **ODS** engine reusing already-locked `flate2` + `quick-xml` (zero new crates, Zip-Slip / decompression-bomb / XML-depth / DTD-XXE guarded, capped ODS repeat counts).
+  - Virtualized GPUI grid (`uniform_list`), multi-sheet bottom tab strip, sticky column headers (`A`, `B`, `C`, ...) with click-to-sort, sticky frozen rows, formula/inspector bar honestly distinguishing cached values from formula text (no recalculation claim), `Ctrl+F` search jump, cell selection & `Ctrl+C` copy, zoom (`70%–180%`), `Ctrl+I` metadata, and atomic **`Export CSV…`**.
+- [x] **Phase H — Office Documents (`crates/formats/office`)**
+  - **Documents (`DOCX`/`DOCM`, `ODT`, `RTF`):** pure-safe-Rust structured reader (zero new crates, macros disabled, Zip-Slip / decompression-bomb / XML-depth / DTD-XXE / `max_image_pixels` guarded) extracting headings & `Contents` outline, paragraphs, lists, tables, headers/footers, and embedded raster images. Rendered on a Papers-style reading sheet with zoom, `Ctrl+F` search, and copy.
+  - **Presentations (`PPTX`/`PPTM`, `ODP`):** crisp 16:9 slide stage with `◀ 1 / N ▶` + arrow/`PageUp`/`PageDown`/`Home`/`End`/`Space` nav, sidebar `Pages` slide list, embedded images, toggleable **Speaker Notes** panel, search across slides & notes, and honest fidelity disclosure in `Ctrl+I`.
+- [ ] **Phase I — Ebooks & Offline HTML (EPUB, FB2, HTML)**
+  - Reflowable TOC/bookmarks/position/fonts/themes/search; offline-only HTML with JS & remote assets disabled.
+- [ ] **Phase J — v1.0 Integration, Conversion & Stabilization**
+  - Local conversion pipeline + compatibility matrix (optional external LibreOffice), performance profiling, security audit, Linux packaging, Windows & macOS ports. (Android separate Kotlin + Compose prototype follows.)
+
+## Risk Register
+| ID | Risk | Mitigation |
+|---|---|---|
+| R-01 | GPUI API churn | Pin `=0.3.0`; isolate all GPUI types inside `apps/desktop`. |
+| R-02 | PDFium thread safety & native packaging | Dedicated worker thread; pin/bundle `libpdfium` with notices. |
+| R-03 | Office fidelity expectations | Spike before claiming parity; publish honest compatibility matrix. |
+| R-04 | Untrusted archive/XML/PDF exploits | Enforce `document-security` limits; evaluate helper-process isolation. |
+| R-05 | Cross-block drag selection in GPUI | Current `SelectableText` is per-block; upgrade to shared offset map if needed. |

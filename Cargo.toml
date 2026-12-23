@@ -1,0 +1,77 @@
+[workspace]
+resolver = "3"
+members = [
+    "apps/desktop",
+    "crates/core",
+    "crates/document-cache",
+    "crates/document-editor",
+    "crates/document-jobs",
+    "crates/document-model",
+    "crates/document-registry",
+    "crates/document-security",
+    "crates/document-session",
+    "crates/document-source",
+    "crates/formats/markdown",
+    "crates/formats/media",
+    "crates/formats/office",
+    "crates/formats/pdf",
+    "crates/formats/spreadsheet",
+    "crates/formats/structured-data",
+    "crates/formats/text",
+    "crates/platform",
+]
+
+[workspace.package]
+version = "0.1.0-alpha.0"
+edition = "2024"
+rust-version = "1.100.1"
+publish = false
+
+[workspace.dependencies]
+# Internal crates
+omniview-core = { path = "crates/core" }
+omniview-document-cache = { path = "crates/document-cache" }
+omniview-document-editor = { path = "crates/document-editor" }
+omniview-document-jobs = { path = "crates/document-jobs" }
+omniview-document-model = { path = "crates/document-model" }
+omniview-document-registry = { path = "crates/document-registry" }
+omniview-document-security = { path = "crates/document-security" }
+omniview-document-session = { path = "crates/document-session" }
+omniview-document-source = { path = "crates/document-source" }
+omniview-format-markdown = { path = "crates/formats/markdown" }
+omniview-format-media = { path = "crates/formats/media" }
+omniview-format-office = { path = "crates/formats/office" }
+omniview-format-pdf = { path = "crates/formats/pdf" }
+omniview-format-spreadsheet = { path = "crates/formats/spreadsheet" }
+omniview-format-structured-data = { path = "crates/formats/structured-data" }
+omniview-format-text = { path = "crates/formats/text" }
+omniview-platform = { path = "crates/platform" }
+
+# Desktop UI (allowed ONLY in apps/desktop)
+gpui = { version = "=0.3.0" }
+gpui_platform = { version = "=0.3.0" }
+
+# Core libraries
+anyhow = "1.0.104"
+dirs = "6.0.0"
+flate2 = { version = "1.1.11", default-features = false, features = ["rust_backend"] }
+image = { version = "0.25.10", default-features = false }
+pdfium-render = { version = "=0.9.8", default-features = false, features = ["pdfium_latest", "thread_safe"] }
+pulldown-cmark = { version = "0.13.6", default-features = false }
+quick-xml = "0.42.0"
+rusqlite = "0.43.0"
+serde = { version = "1.0.230", features = ["derive"] }
+serde_json = "1.0.157"
+syntect = { version = "5.3.0", default-features = false, features = ["default-fancy"] }
+thiserror = "2.0.21"
+toml = "1.2.3"
+tracing = "0.1.44"
+yaml-rust = "0.4.5"
+zeroize = "1.9.2"
+
+[workspace.lints.rust]
+unsafe_code = "deny"
+missing_debug_implementations = "warn"
+
+[workspace.lints.clippy]
+all = "warn"

@@ -1,0 +1,13 @@
+[package]
+name = "omniview-document-editor"
+description = "Reusable UI-independent text buffer, undo/redo, find/replace, dirty state, atomic save, and recovery engine."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[dependencies]
+omniview-core.workspace = true
+
+[lints]
+workspace = true

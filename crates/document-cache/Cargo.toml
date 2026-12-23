@@ -1,0 +1,10 @@
+[package]
+name = "omniview-document-cache"
+description = "Byte-bounded LRU cache for rendered pages, tiles, thumbnails, and decoded assets."
+version.workspace = true
+edition.workspace = true
+rust-version.workspace = true
+publish.workspace = true
+
+[lints]
+workspace = true
