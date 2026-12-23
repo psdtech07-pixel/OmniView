@@ -112,8 +112,9 @@ impl LoadedOffice {
         self.doc.kind
     }
 
-    pub fn is_docx(&self) -> bool {
-        matches!(self.doc.kind, OfficeKind::Docx)
+    /// True for Office formats rendered via WordCraft PDFium in `Original` view (`DOCX`, `ODT`).
+    pub fn uses_wordcraft(&self) -> bool {
+        matches!(self.doc.kind, OfficeKind::Docx | OfficeKind::Odt)
     }
 
     pub fn is_presentation(&self) -> bool {

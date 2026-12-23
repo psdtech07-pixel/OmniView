@@ -91,10 +91,23 @@ pub fn find_bridge_binary() -> Option<PathBuf> {
     candidates.into_iter().find(|p| p.is_file())
 }
 
+/// Returns a deterministic prefix for WordCraft-rendered cache files (`docx-` or `odt-`).
+fn cache_prefix(path: &Path) -> &'static str {
+    match path
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(|e| e.to_ascii_lowercase())
+        .as_deref()
+    {
+        Some("odt") => "odt",
+        _ => "docx",
+    }
+}
+
 /// Computes a deterministic cache key from the source file's canonical path, byte length,
 /// and last-modified timestamp so any change on disk automatically invalidates the cache.
-pub fn cache_key_for_file(docx_path: &Path) -> Result<String, WordcraftError> {
-    let canonical = fs::canonicalize(docx_path).unwrap_or_else(|_| docx_path.to_path_buf());
+pub fn cache_key_for_file(doc_path: &Path) -> Result<String, WordcraftError> {
+    let canonical = fs::canonicalize(doc_path).unwrap_or_else(|_| doc_path.to_path_buf());
     let meta = fs::metadata(&canonical).map_err(|e| WordcraftError::Io(e.to_string()))?;
     let len = meta.len();
     let mtime_nanos = meta
@@ -115,7 +128,8 @@ pub fn cache_key_for_file(docx_path: &Path) -> Result<String, WordcraftError> {
     feed(&mut hash, &[0]);
     feed(&mut hash, &len.to_le_bytes());
     feed(&mut hash, &mtime_nanos.to_le_bytes());
-    Ok(format!("docx-{hash:016x}.pdf"))
+    let prefix = cache_prefix(&canonical);
+    Ok(format!("{prefix}-{hash:016x}.pdf"))
 }
 
 /// Returns a cached WordCraft PDF for `docx_path`, converting via `bridge_path` only when
@@ -320,6 +334,20 @@ mod tests {
             .expect("cache hit must succeed");
         assert!(res.cache_hit);
         assert_eq!(res.pdf_path, cached_pdf);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn odt_cache_key_uses_odt_prefix_and_invalidates_on_change() {
+        let dir = temp_test_dir("odt-key");
+        let odt = dir.join("sample.odt");
+        fs::write(&odt, b"odt-v1").expect("write v1");
+        let k1 = cache_key_for_file(&odt).expect("key 1");
+        fs::write(&odt, b"odt-v2-longer").expect("write v2");
+        let k2 = cache_key_for_file(&odt).expect("key 2");
+
+        assert!(k1.starts_with("odt-") && k1.ends_with(".pdf"));
+        assert_ne!(k1, k2);
         let _ = fs::remove_dir_all(&dir);
     }
 }

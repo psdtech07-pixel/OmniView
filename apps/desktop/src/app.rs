@@ -324,9 +324,10 @@ impl OmniViewShell {
                                     value: PreparedDoc::Office(doc),
                                     ..
                                 } => {
-                                    let is_docx = matches!(
+                                    let use_wc = matches!(
                                         doc.kind,
                                         omniview_format_office::OfficeKind::Docx
+                                            | omniview_format_office::OfficeKind::Odt
                                     );
                                     shell.state.contents.insert(
                                         tab_id,
@@ -334,8 +335,8 @@ impl OmniViewShell {
                                             doc,
                                         ))),
                                     );
-                                    if is_docx {
-                                        shell.schedule_docx_wordcraft_load(
+                                    if use_wc {
+                                        shell.schedule_wordcraft_load(
                                             tab_id,
                                             file_path.clone(),
                                             cx,
@@ -439,23 +440,25 @@ impl OmniViewShell {
         .detach();
     }
 
-    fn schedule_docx_wordcraft_load(
+    fn schedule_wordcraft_load(
         &mut self,
         tab_id: TabId,
-        docx_path: PathBuf,
+        doc_path: PathBuf,
         cx: &mut Context<Self>,
     ) {
-        if let Some(TabContent::Office(off)) = self.state.contents.get_mut(&tab_id) {
+        let kind_label = if let Some(TabContent::Office(off)) = self.state.contents.get_mut(&tab_id)
+        {
             if matches!(off.docx_pdf, DocxPdfState::Loading) {
                 return;
             }
             off.docx_pdf = DocxPdfState::Loading;
+            off.kind().label()
         } else {
             return;
-        }
+        };
 
         let cache_dir = self.state.wordcraft_cache_dir.clone();
-        let path_for_worker = docx_path.clone();
+        let path_for_worker = doc_path.clone();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
@@ -483,7 +486,7 @@ impl OmniViewShell {
                 match result {
                     Ok((pdf_path, session, cache_hit)) => {
                         let mut loaded = LoadedPdf::new(Arc::new(session), pdf_path);
-                        if let Ok(Some(pos)) = shell.state.history.load_reading_position(&docx_path)
+                        if let Ok(Some(pos)) = shell.state.history.load_reading_position(&doc_path)
                         {
                             loaded.zoom_percent = pos.zoom_percent.clamp(25, 400);
                             loaded.rotation_deg = pos.rotation_deg % 360;
@@ -493,7 +496,7 @@ impl OmniViewShell {
                         off.docx_pdf = DocxPdfState::Ready(Box::new(loaded));
                         if !cache_hit {
                             shell.state.status_notice =
-                                Some("Rendered DOCX Original view via WordCraft".to_owned());
+                                Some(format!("Rendered {kind_label} Original view via WordCraft"));
                         }
                         schedule_pdf_prefetches(shell, tab_id, cx);
                     }
@@ -2244,10 +2247,10 @@ impl OmniViewShell {
         let layout = pdf.layout;
         let is_bookmarked = pdf.bookmarks.contains(&cur);
 
-        let is_docx = self
+        let use_wc = self
             .state
             .active_office()
-            .is_some_and(LoadedOffice::is_docx);
+            .is_some_and(LoadedOffice::uses_wordcraft);
 
         div()
             .flex_none()
@@ -2260,13 +2263,13 @@ impl OmniViewShell {
             .bg(tokens.surface)
             .border_b_1()
             .border_color(tokens.border_subtle)
-            // Left: optional DOCX view toggle + single unified page navigation pill.
+            // Left: optional DOCX/ODT view toggle + single unified page navigation pill.
             .child(
                 div()
                     .flex()
                     .items_center()
                     .gap_2()
-                    .when(is_docx, |this| {
+                    .when(use_wc, |this| {
                         this.child(
                             pill_group(tokens)
                                 .child(segment_button(
@@ -4390,9 +4393,9 @@ impl OmniViewShell {
         let cur = off.current_slide;
         let total = off.slide_count();
         let show_notes = off.show_notes;
-        let is_docx = off.is_docx();
+        let use_wc = off.uses_wordcraft();
         let tab_id = active.id;
-        let docx_path = active.path.clone();
+        let doc_path = active.path.clone();
         let zoom = off.zoom_percent;
         let fav_path = active.path.clone();
         let is_fav = self.state.is_favorite(&active.path);
@@ -4464,7 +4467,7 @@ impl OmniViewShell {
                                             this.state.active_office_mut()
                                         {
                                             o.view_mode = OfficeViewMode::Original;
-                                            is_docx
+                                            use_wc
                                                 && matches!(
                                                     o.docx_pdf,
                                                     DocxPdfState::Idle | DocxPdfState::Failed(_)
@@ -4473,9 +4476,9 @@ impl OmniViewShell {
                                             false
                                         };
                                         if needs_load {
-                                            this.schedule_docx_wordcraft_load(
+                                            this.schedule_wordcraft_load(
                                                 tab_id,
-                                                docx_path.clone(),
+                                                doc_path.clone(),
                                                 cx,
                                             );
                                         }
@@ -4848,7 +4851,8 @@ impl OmniViewShell {
                         .into_any_element();
                 }
                 Some(TabContent::Office(off)) => {
-                    if off.is_docx() && off.view_mode == OfficeViewMode::Original {
+                    if off.uses_wordcraft() && off.view_mode == OfficeViewMode::Original {
+                        let kind_label = off.kind().label();
                         match &off.docx_pdf {
                             DocxPdfState::Ready(pdf) => {
                                 return div()
@@ -4883,7 +4887,9 @@ impl OmniViewShell {
                                             .text_sm()
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(tokens.text_primary)
-                                            .child("Rendering DOCX with WordCraft…"),
+                                            .child(format!(
+                                                "Rendering {kind_label} with WordCraft…"
+                                            )),
                                     )
                                     .child(ghost_button(
                                         "docx-loading-simple",
@@ -4927,7 +4933,9 @@ impl OmniViewShell {
                                                     .text_sm()
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(tokens.danger)
-                                                    .child("Could not render DOCX Original view"),
+                                                    .child(format!(
+                                                        "Could not render {kind_label} Original view"
+                                                    )),
                                             )
                                             .child(
                                                 div()
@@ -4946,7 +4954,7 @@ impl OmniViewShell {
                                                         "Retry",
                                                         tokens,
                                                         cx.listener(move |this, _ev, _w, cx| {
-                                                            this.schedule_docx_wordcraft_load(
+                                                            this.schedule_wordcraft_load(
                                                                 retry_id,
                                                                 retry_path.clone(),
                                                                 cx,

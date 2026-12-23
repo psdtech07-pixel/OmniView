@@ -91,11 +91,13 @@ pub enum TabContent {
 }
 
 impl TabContent {
-    /// Returns the active PDFium viewer state (native PDF tabs and DOCX Original view).
+    /// Returns the active PDFium viewer state (native PDF tabs and DOCX/ODT Original view).
     pub fn as_pdf(&self) -> Option<&LoadedPdf> {
         match self {
             Self::Pdf(pdf) => Some(pdf),
-            Self::Office(off) if off.is_docx() && off.view_mode == OfficeViewMode::Original => {
+            Self::Office(off)
+                if off.uses_wordcraft() && off.view_mode == OfficeViewMode::Original =>
+            {
                 match &off.docx_pdf {
                     DocxPdfState::Ready(pdf) => Some(pdf),
                     _ => None,
@@ -109,7 +111,9 @@ impl TabContent {
     pub fn as_pdf_mut(&mut self) -> Option<&mut LoadedPdf> {
         match self {
             Self::Pdf(pdf) => Some(pdf),
-            Self::Office(off) if off.is_docx() && off.view_mode == OfficeViewMode::Original => {
+            Self::Office(off)
+                if off.uses_wordcraft() && off.view_mode == OfficeViewMode::Original =>
+            {
                 match &mut off.docx_pdf {
                     DocxPdfState::Ready(pdf) => Some(pdf),
                     _ => None,

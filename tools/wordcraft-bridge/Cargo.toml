@@ -9,6 +9,8 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 
 [dependencies]
+craft-odf = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4", version = "=0.1.0", features = ["text"] }
+wordcraft-doc = { git = "https://github.com/storytold/wordcraft", rev = "c2505f8a8c3a44487e91463ef76d77134bc4fff4" }
 wordcraft-docx = { git = "https://github.com/storytold/wordcraft", rev = "c2505f8a8c3a44487e91463ef76d77134bc4fff4" }
 wordcraft-pdf = { git = "https://github.com/storytold/wordcraft", rev = "c2505f8a8c3a44487e91463ef76d77134bc4fff4" }
 
