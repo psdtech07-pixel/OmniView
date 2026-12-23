@@ -24,6 +24,7 @@ use crate::app::OmniViewShell;
 use crate::themes::ThemeTokens;
 use crate::ui::page_shadow;
 use crate::views::media::decoded_to_render_image;
+use crate::views::pdf::LoadedPdf;
 
 /// Presentation mode for Office documents (`DOCX`/`ODT`/`RTF`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -44,10 +45,19 @@ impl OfficeViewMode {
     }
 }
 
+/// Runtime state of the WordCraft PDFium backend for DOCX Original view.
+pub enum DocxPdfState {
+    Idle,
+    Loading,
+    Ready(Box<LoadedPdf>),
+    Failed(String),
+}
+
 /// Interactive runtime state for an open Office document or slide deck.
 pub struct LoadedOffice {
     pub doc: OfficeDocument,
     pub view_mode: OfficeViewMode,
+    pub docx_pdf: DocxPdfState,
     pub current_slide: usize,
     pub show_notes: bool,
     pub zoom_percent: u16,
@@ -85,6 +95,7 @@ impl LoadedOffice {
         Self {
             doc,
             view_mode: OfficeViewMode::Original,
+            docx_pdf: DocxPdfState::Idle,
             current_slide: 0,
             show_notes: true,
             zoom_percent: 100,
@@ -99,6 +110,10 @@ impl LoadedOffice {
 
     pub fn kind(&self) -> OfficeKind {
         self.doc.kind
+    }
+
+    pub fn is_docx(&self) -> bool {
+        matches!(self.doc.kind, OfficeKind::Docx)
     }
 
     pub fn is_presentation(&self) -> bool {

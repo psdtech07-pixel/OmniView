@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = ["."]
+
+[package]
+name = "wordcraft-bridge"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+wordcraft-docx = { git = "https://github.com/storytold/wordcraft", rev = "c2505f8a8c3a44487e91463ef76d77134bc4fff4" }
+wordcraft-pdf = { git = "https://github.com/storytold/wordcraft", rev = "c2505f8a8c3a44487e91463ef76d77134bc4fff4" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 16
+debug = 0
+
+# Required by craft-pdf / wordcraft-pdf. Kept in this isolated workspace so
+# OmniView's main Cargo.toml / Cargo.lock stays free of WordCraft patches.
+[patch.crates-io]
+krilla = { git = "https://github.com/storytold/craft-libs", rev = "c09cc994ba803972cbf7ae7f0c911035a6f43ce4" }

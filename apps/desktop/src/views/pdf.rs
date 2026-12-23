@@ -863,7 +863,12 @@ pub fn schedule_pdf_prefetches(
     tab_id: TabId,
     cx: &mut Context<OmniViewShell>,
 ) {
-    let Some(crate::workspace::TabContent::Pdf(pdf)) = shell.state.contents.get_mut(&tab_id) else {
+    let Some(pdf) = shell
+        .state
+        .contents
+        .get_mut(&tab_id)
+        .and_then(|c| c.as_pdf_mut())
+    else {
         return;
     };
 
@@ -919,8 +924,11 @@ pub fn schedule_pdf_prefetches(
                 .await;
             let image = rendered.as_deref().and_then(bgra_to_render_image);
             let _ = this.update(cx, |shell, cx| {
-                if let Some(crate::workspace::TabContent::Pdf(pdf)) =
-                    shell.state.contents.get_mut(&tab_id)
+                if let Some(pdf) = shell
+                    .state
+                    .contents
+                    .get_mut(&tab_id)
+                    .and_then(|c| c.as_pdf_mut())
                 {
                     pdf.pending_pages.remove(&key);
                     if let Some(img_arc) = image {
@@ -941,8 +949,11 @@ pub fn schedule_pdf_prefetches(
                 .spawn(async move { sess.page_links(page_index).unwrap_or_default() })
                 .await;
             let _ = this.update(cx, |shell, cx| {
-                if let Some(crate::workspace::TabContent::Pdf(pdf)) =
-                    shell.state.contents.get_mut(&tab_id)
+                if let Some(pdf) = shell
+                    .state
+                    .contents
+                    .get_mut(&tab_id)
+                    .and_then(|c| c.as_pdf_mut())
                 {
                     pdf.pending_links.remove(&page_index);
                     pdf.links.insert(page_index, links);
@@ -961,8 +972,11 @@ pub fn schedule_pdf_prefetches(
                 .spawn(async move { sess.page_text_layout(page_index).ok().map(Arc::new) })
                 .await;
             let _ = this.update(cx, |shell, _cx| {
-                if let Some(crate::workspace::TabContent::Pdf(pdf)) =
-                    shell.state.contents.get_mut(&tab_id)
+                if let Some(pdf) = shell
+                    .state
+                    .contents
+                    .get_mut(&tab_id)
+                    .and_then(|c| c.as_pdf_mut())
                 {
                     pdf.pending_layouts.remove(&page_index);
                     if let Some(l) = layout {
@@ -983,8 +997,11 @@ pub fn schedule_pdf_prefetches(
                 .await;
             let image = thumb.as_deref().and_then(bgra_to_render_image);
             let _ = this.update(cx, |shell, cx| {
-                if let Some(crate::workspace::TabContent::Pdf(pdf)) =
-                    shell.state.contents.get_mut(&tab_id)
+                if let Some(pdf) = shell
+                    .state
+                    .contents
+                    .get_mut(&tab_id)
+                    .and_then(|c| c.as_pdf_mut())
                 {
                     pdf.pending_thumbs.remove(&page_index);
                     if let Some(img_arc) = image {

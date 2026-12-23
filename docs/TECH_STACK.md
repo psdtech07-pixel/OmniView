@@ -11,7 +11,8 @@
 | Markdown | `pulldown-cmark = "0.13.6"` (`default-features = false`) | Active | Pure Rust, CommonMark + GFM. |
 | Syntax Highlight | `syntect = "5.3.0"` (`default-fancy`) | Active | Pure Rust (no Oniguruma C lib). |
 | Structured Data | `serde_json = "1.0.157"`, `yaml-rust = "0.4.5"`, `toml`, `quick-xml` | Active / Phase C | All already present in `Cargo.lock`. |
-| PDF Engine | `pdfium-render` + pinned `libpdfium` binary | Candidate (Phase D) | Late-bound; not installed locally yet; dedicated worker thread required. |
+| PDF Engine | `pdfium-render = "=0.9.8"` + pinned `libpdfium` binary | Active (Phase D) | Late-bound non-V8 `chromium/8218`; dedicated worker thread. |
+| DOCX Original Renderer | `tools/wordcraft-bridge` (`wordcraft-docx` + `wordcraft-pdf` @ `c2505f8`, `craft-libs` @ `c09cc99`) | Active (Phase H) | Isolated pure-Rust helper binary (`MIT OR Apache-2.0`, `forbid(unsafe_code)`); outputs cached PDF for PDFium viewer; only `krilla` patch inside helper workspace. |
 | Spreadsheets | `calamine` | Candidate (Phase G) | Read-only cached values + formula strings (no recalc). |
 | Archives / Images | `zip`, `image` | Candidate (Phases F–I) | Wrap with `document-security` limits. |
 | Future Android | Kotlin + Jetpack Compose + Rust core FFI | Deferred (Phase 10) | Separate native mobile UI; not GPUI. |

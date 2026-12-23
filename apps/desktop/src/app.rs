@@ -42,7 +42,7 @@ use crate::views::media::{
     ComicLayoutMode, LoadedComic, LoadedImage, render_comic_view, render_image_view,
     schedule_comic_prefetches,
 };
-use crate::views::office::{LoadedOffice, render_office_view};
+use crate::views::office::{DocxPdfState, LoadedOffice, OfficeViewMode, render_office_view};
 use crate::views::pdf::{
     LoadedPdf, PdfAnnotationTool, PdfLayoutMode, handle_pdf_mouse_move, handle_pdf_mouse_up,
     render_pdf_view, schedule_pdf_prefetches,
@@ -324,12 +324,23 @@ impl OmniViewShell {
                                     value: PreparedDoc::Office(doc),
                                     ..
                                 } => {
+                                    let is_docx = matches!(
+                                        doc.kind,
+                                        omniview_format_office::OfficeKind::Docx
+                                    );
                                     shell.state.contents.insert(
                                         tab_id,
                                         TabContent::Office(Box::new(LoadedOffice::from_document(
                                             doc,
                                         ))),
                                     );
+                                    if is_docx {
+                                        shell.schedule_docx_wordcraft_load(
+                                            tab_id,
+                                            file_path.clone(),
+                                            cx,
+                                        );
+                                    }
                                 }
                                 JobOutcome::Failed { error, .. } => {
                                     shell
@@ -420,6 +431,74 @@ impl OmniViewShell {
                             .state
                             .contents
                             .insert(tab_id, TabContent::Failed(err.to_string()));
+                    }
+                }
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    fn schedule_docx_wordcraft_load(
+        &mut self,
+        tab_id: TabId,
+        docx_path: PathBuf,
+        cx: &mut Context<Self>,
+    ) {
+        if let Some(TabContent::Office(off)) = self.state.contents.get_mut(&tab_id) {
+            if matches!(off.docx_pdf, DocxPdfState::Loading) {
+                return;
+            }
+            off.docx_pdf = DocxPdfState::Loading;
+        } else {
+            return;
+        }
+
+        let cache_dir = self.state.wordcraft_cache_dir.clone();
+        let path_for_worker = docx_path.clone();
+        cx.spawn(async move |this, cx| {
+            let result = cx
+                .background_executor()
+                .spawn(async move {
+                    let converted = omniview_format_office::wordcraft::convert_docx_cached(
+                        &path_for_worker,
+                        &cache_dir,
+                        None,
+                    )
+                    .map_err(|e| e.to_string())?;
+                    let session = PdfSession::open_path(
+                        converted.pdf_path.clone(),
+                        None,
+                        omniview_document_security::SecurityLimits::default(),
+                    )
+                    .map_err(|e| e.to_string())?;
+                    Ok::<_, String>((converted.pdf_path, session, converted.cache_hit))
+                })
+                .await;
+
+            let _ = this.update(cx, |shell, cx| {
+                let Some(TabContent::Office(off)) = shell.state.contents.get_mut(&tab_id) else {
+                    return;
+                };
+                match result {
+                    Ok((pdf_path, session, cache_hit)) => {
+                        let mut loaded = LoadedPdf::new(Arc::new(session), pdf_path);
+                        if let Ok(Some(pos)) = shell.state.history.load_reading_position(&docx_path)
+                        {
+                            loaded.zoom_percent = pos.zoom_percent.clamp(25, 400);
+                            loaded.rotation_deg = pos.rotation_deg % 360;
+                            loaded.layout = PdfLayoutMode::from_u8(pos.layout_mode);
+                            loaded.go_to_page(pos.page_index, false);
+                        }
+                        off.docx_pdf = DocxPdfState::Ready(Box::new(loaded));
+                        if !cache_hit {
+                            shell.state.status_notice =
+                                Some("Rendered DOCX Original view via WordCraft".to_owned());
+                        }
+                        schedule_pdf_prefetches(shell, tab_id, cx);
+                    }
+                    Err(msg) => {
+                        off.docx_pdf = DocxPdfState::Failed(msg);
                     }
                 }
                 cx.notify();
@@ -531,7 +610,8 @@ impl OmniViewShell {
                         }
                         txt.editor.save_as(&dest)
                     }
-                    Some(TabContent::Pdf(pdf)) => {
+                    Some(content) if content.as_pdf().is_some() => {
+                        let pdf = content.as_pdf_mut().expect("checked above");
                         let res = pdf.session.save_as(&dest).and_then(|()| {
                             // Verify saved PDF reopens cleanly before updating baseline & clearing dirty.
                             PdfSession::open_path(
@@ -2164,6 +2244,11 @@ impl OmniViewShell {
         let layout = pdf.layout;
         let is_bookmarked = pdf.bookmarks.contains(&cur);
 
+        let is_docx = self
+            .state
+            .active_office()
+            .is_some_and(LoadedOffice::is_docx);
+
         div()
             .flex_none()
             .flex()
@@ -2175,46 +2260,76 @@ impl OmniViewShell {
             .bg(tokens.surface)
             .border_b_1()
             .border_color(tokens.border_subtle)
-            // Left: single unified page navigation pill (works across all layout modes).
+            // Left: optional DOCX view toggle + single unified page navigation pill.
             .child(
-                pill_group(tokens)
-                    .child(segment_icon_button(
-                        "pdf-prev",
-                        "◀",
-                        "Previous Page",
-                        tokens,
-                        false,
-                        cx.listener(move |this, _ev, _w, cx| {
-                            if let Some(p) = this.state.active_pdf_mut() {
-                                p.go_to_page(p.current_page.saturating_sub(1), true);
-                            }
-                            schedule_pdf_prefetches(this, tab_id, cx);
-                            cx.notify();
-                        }),
-                    ))
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .when(is_docx, |this| {
+                        this.child(
+                            pill_group(tokens)
+                                .child(segment_button(
+                                    "docx-pdf-mode-original",
+                                    OfficeViewMode::Original.label(),
+                                    tokens,
+                                    true,
+                                    cx.listener(|_this, _ev, _w, _cx| {}),
+                                ))
+                                .child(segment_button(
+                                    "docx-pdf-mode-simple",
+                                    OfficeViewMode::Simple.label(),
+                                    tokens,
+                                    false,
+                                    cx.listener(|this, _ev, _w, cx| {
+                                        if let Some(o) = this.state.active_office_mut() {
+                                            o.view_mode = OfficeViewMode::Simple;
+                                            cx.notify();
+                                        }
+                                    }),
+                                )),
+                        )
+                    })
                     .child(
-                        div()
-                            .flex_none()
-                            .px_2p5()
-                            .text_xs()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(tokens.text_primary)
-                            .child(format!("{label} / {total}")),
-                    )
-                    .child(segment_icon_button(
-                        "pdf-next",
-                        "▶",
-                        "Next Page",
-                        tokens,
-                        false,
-                        cx.listener(move |this, _ev, _w, cx| {
-                            if let Some(p) = this.state.active_pdf_mut() {
-                                p.go_to_page(p.current_page + 1, true);
-                            }
-                            schedule_pdf_prefetches(this, tab_id, cx);
-                            cx.notify();
-                        }),
-                    )),
+                        pill_group(tokens)
+                            .child(segment_icon_button(
+                                "pdf-prev",
+                                "◀",
+                                "Previous Page",
+                                tokens,
+                                false,
+                                cx.listener(move |this, _ev, _w, cx| {
+                                    if let Some(p) = this.state.active_pdf_mut() {
+                                        p.go_to_page(p.current_page.saturating_sub(1), true);
+                                    }
+                                    schedule_pdf_prefetches(this, tab_id, cx);
+                                    cx.notify();
+                                }),
+                            ))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .px_2p5()
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(tokens.text_primary)
+                                    .child(format!("{label} / {total}")),
+                            )
+                            .child(segment_icon_button(
+                                "pdf-next",
+                                "▶",
+                                "Next Page",
+                                tokens,
+                                false,
+                                cx.listener(move |this, _ev, _w, cx| {
+                                    if let Some(p) = this.state.active_pdf_mut() {
+                                        p.go_to_page(p.current_page + 1, true);
+                                    }
+                                    schedule_pdf_prefetches(this, tab_id, cx);
+                                    cx.notify();
+                                }),
+                            )),
+                    ),
             )
             // Center: zoom pill + Fit Width (Fit Page lives in ⋯).
             .child(
@@ -3084,7 +3199,12 @@ impl OmniViewShell {
         let Some(tab) = self.state.active_tab() else {
             return;
         };
-        if let Some(TabContent::Pdf(pdf)) = self.state.contents.get(&tab.id) {
+        if let Some(pdf) = self
+            .state
+            .contents
+            .get(&tab.id)
+            .and_then(TabContent::as_pdf)
+        {
             let _ = self.state.history.save_reading_position(
                 &tab.path,
                 omniview_document_session::ReadingPosition {
@@ -3109,7 +3229,12 @@ impl OmniViewShell {
 
     fn persist_all_pdf_positions(&self) {
         for tab in self.state.tabs.tabs() {
-            if let Some(TabContent::Pdf(pdf)) = self.state.contents.get(&tab.id) {
+            if let Some(pdf) = self
+                .state
+                .contents
+                .get(&tab.id)
+                .and_then(TabContent::as_pdf)
+            {
                 let _ = self.state.history.save_reading_position(
                     &tab.path,
                     omniview_document_session::ReadingPosition {
@@ -4265,6 +4390,9 @@ impl OmniViewShell {
         let cur = off.current_slide;
         let total = off.slide_count();
         let show_notes = off.show_notes;
+        let is_docx = off.is_docx();
+        let tab_id = active.id;
+        let docx_path = active.path.clone();
         let zoom = off.zoom_percent;
         let fav_path = active.path.clone();
         let is_fav = self.state.is_favorite(&active.path);
@@ -4331,12 +4459,27 @@ impl OmniViewShell {
                                     crate::views::office::OfficeViewMode::Original.label(),
                                     tokens,
                                     mode == crate::views::office::OfficeViewMode::Original,
-                                    cx.listener(|this, _ev, _w, cx| {
-                                        if let Some(o) = this.state.active_office_mut() {
-                                            o.view_mode =
-                                                crate::views::office::OfficeViewMode::Original;
-                                            cx.notify();
+                                    cx.listener(move |this, _ev, _w, cx| {
+                                        let needs_load = if let Some(o) =
+                                            this.state.active_office_mut()
+                                        {
+                                            o.view_mode = OfficeViewMode::Original;
+                                            is_docx
+                                                && matches!(
+                                                    o.docx_pdf,
+                                                    DocxPdfState::Idle | DocxPdfState::Failed(_)
+                                                )
+                                        } else {
+                                            false
+                                        };
+                                        if needs_load {
+                                            this.schedule_docx_wordcraft_load(
+                                                tab_id,
+                                                docx_path.clone(),
+                                                cx,
+                                            );
                                         }
+                                        cx.notify();
                                     }),
                                 ))
                                 .child(segment_button(
@@ -4705,6 +4848,133 @@ impl OmniViewShell {
                         .into_any_element();
                 }
                 Some(TabContent::Office(off)) => {
+                    if off.is_docx() && off.view_mode == OfficeViewMode::Original {
+                        match &off.docx_pdf {
+                            DocxPdfState::Ready(pdf) => {
+                                return div()
+                                    .flex()
+                                    .flex_col()
+                                    .flex_1()
+                                    .h_full()
+                                    .min_h(px(0.))
+                                    .min_w(px(0.))
+                                    .overflow_hidden()
+                                    .when(pdf.annotate_bar_open, |this| {
+                                        this.child(self.render_pdf_annotate_bar(pdf, tokens, cx))
+                                    })
+                                    .when(self.state.search_open, |this| {
+                                        this.child(self.render_search_bar(tokens, cx))
+                                    })
+                                    .child(render_pdf_view(tab.id, pdf, tokens, cx))
+                                    .into_any_element();
+                            }
+                            DocxPdfState::Idle | DocxPdfState::Loading => {
+                                return div()
+                                    .flex()
+                                    .flex_col()
+                                    .flex_1()
+                                    .h_full()
+                                    .items_center()
+                                    .justify_center()
+                                    .gap_3()
+                                    .bg(tokens.window_background)
+                                    .child(
+                                        div()
+                                            .text_sm()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(tokens.text_primary)
+                                            .child("Rendering DOCX with WordCraft…"),
+                                    )
+                                    .child(ghost_button(
+                                        "docx-loading-simple",
+                                        "Switch to Simple View",
+                                        tokens,
+                                        false,
+                                        cx.listener(|this, _ev, _w, cx| {
+                                            if let Some(o) = this.state.active_office_mut() {
+                                                o.view_mode = OfficeViewMode::Simple;
+                                                cx.notify();
+                                            }
+                                        }),
+                                    ))
+                                    .into_any_element();
+                            }
+                            DocxPdfState::Failed(err_msg) => {
+                                let retry_path = tab.path.clone();
+                                let retry_id = tab.id;
+                                return div()
+                                    .flex()
+                                    .flex_col()
+                                    .flex_1()
+                                    .h_full()
+                                    .items_center()
+                                    .justify_center()
+                                    .p_6()
+                                    .bg(tokens.window_background)
+                                    .child(
+                                        div()
+                                            .max_w(px(520.))
+                                            .flex()
+                                            .flex_col()
+                                            .gap_3()
+                                            .p_5()
+                                            .rounded(px(10.))
+                                            .bg(tokens.surface)
+                                            .border_1()
+                                            .border_color(tokens.border_subtle)
+                                            .child(
+                                                div()
+                                                    .text_sm()
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(tokens.danger)
+                                                    .child("Could not render DOCX Original view"),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(tokens.text_secondary)
+                                                    .child(err_msg.clone()),
+                                            )
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .items_center()
+                                                    .gap_2()
+                                                    .pt_1()
+                                                    .child(primary_button(
+                                                        "docx-retry-wc",
+                                                        "Retry",
+                                                        tokens,
+                                                        cx.listener(move |this, _ev, _w, cx| {
+                                                            this.schedule_docx_wordcraft_load(
+                                                                retry_id,
+                                                                retry_path.clone(),
+                                                                cx,
+                                                            );
+                                                            cx.notify();
+                                                        }),
+                                                    ))
+                                                    .child(ghost_button(
+                                                        "docx-fallback-simple",
+                                                        "Switch to Simple View",
+                                                        tokens,
+                                                        false,
+                                                        cx.listener(|this, _ev, _w, cx| {
+                                                            if let Some(o) =
+                                                                this.state.active_office_mut()
+                                                            {
+                                                                o.view_mode =
+                                                                    OfficeViewMode::Simple;
+                                                                cx.notify();
+                                                            }
+                                                        }),
+                                                    )),
+                                            ),
+                                    )
+                                    .into_any_element();
+                            }
+                        }
+                    }
                     return div()
                         .flex()
                         .flex_col()
@@ -5889,8 +6159,11 @@ impl OmniViewShell {
                                                         return;
                                                     };
                                                     let _ = this.update(cx, |shell, cx| {
-                                                        if let Some(TabContent::Pdf(pdf)) =
-                                                            shell.state.contents.get(&tab_id)
+                                                        if let Some(pdf) = shell
+                                                            .state
+                                                            .contents
+                                                            .get(&tab_id)
+                                                            .and_then(TabContent::as_pdf)
                                                         {
                                                             match pdf
                                                                 .session

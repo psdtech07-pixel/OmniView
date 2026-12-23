@@ -1,6 +1,6 @@
 # OmniView
 
-**Status:** Phases A–H built (Markdown, JSON/YAML/TOML/XML, PDFium reader + annotations/Undo/Redo/Organize Pages, TXT/LOG editor, Images & CBZ Comics, CSV/TSV/XLSX/ODS Spreadsheets, DOCX/ODT/RTF `Original | Simple` + PPTX/ODP Office viewer) — 63/63 tests passing, zero clippy warnings  
+**Status:** Phases A–H built (Markdown, JSON/YAML/TOML/XML, PDFium reader + annotations/Undo/Redo/Organize Pages, TXT/LOG editor, Images & CBZ Comics, CSV/TSV/XLSX/ODS Spreadsheets, WordCraft-backed DOCX `Original` + `Simple` view, ODT/RTF & PPTX/ODP Office viewer) — 66/66 tests passing, zero clippy warnings  
 **Identity:** Offline-first, minimalist, multi-format document viewer with lightweight editing and local document operations  
 **Stack:** **GPUI (`=0.3.0`) + Rust** (Cargo workspace, Rust 2024, `unsafe_code = "deny"`)  
 **Platforms:** Linux (primary) → Windows → macOS → Android (separate future Kotlin + Jetpack Compose app reusing Rust core)
@@ -20,4 +20,10 @@ cargo +stable fmt --all -- --check
 cargo +stable clippy --workspace --all-targets --offline -- -D warnings
 cargo +stable test --workspace --offline
 cargo +stable build --bin omniview --offline
+```
+
+## DOCX Original View Helper (`wordcraft-bridge`)
+DOCX `Original` view renders via the isolated pure-Rust helper binary under `tools/wordcraft-bridge` (no external Office/LibreOffice required, keeps WordCraft's `krilla` patch out of OmniView's main workspace lockfile):
+```bash
+cargo +stable build --release --manifest-path tools/wordcraft-bridge/Cargo.toml
 ```

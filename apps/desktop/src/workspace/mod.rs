@@ -27,7 +27,7 @@ use crate::tabs::{TabManager, WorkspaceTab};
 use crate::themes::ThemeMode;
 use crate::views::markdown::LoadedMarkdown;
 use crate::views::media::{LoadedComic, LoadedImage};
-use crate::views::office::LoadedOffice;
+use crate::views::office::{DocxPdfState, LoadedOffice, OfficeViewMode};
 use crate::views::pdf::LoadedPdf;
 use crate::views::spreadsheet::LoadedSpreadsheet;
 use crate::views::structured::LoadedStructured;
@@ -90,6 +90,36 @@ pub enum TabContent {
     Failed(String),
 }
 
+impl TabContent {
+    /// Returns the active PDFium viewer state (native PDF tabs and DOCX Original view).
+    pub fn as_pdf(&self) -> Option<&LoadedPdf> {
+        match self {
+            Self::Pdf(pdf) => Some(pdf),
+            Self::Office(off) if off.is_docx() && off.view_mode == OfficeViewMode::Original => {
+                match &off.docx_pdf {
+                    DocxPdfState::Ready(pdf) => Some(pdf),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+
+    /// Mutable counterpart to [`Self::as_pdf`].
+    pub fn as_pdf_mut(&mut self) -> Option<&mut LoadedPdf> {
+        match self {
+            Self::Pdf(pdf) => Some(pdf),
+            Self::Office(off) if off.is_docx() && off.view_mode == OfficeViewMode::Original => {
+                match &mut off.docx_pdf {
+                    DocxPdfState::Ready(pdf) => Some(pdf),
+                    _ => None,
+                }
+            }
+            _ => None,
+        }
+    }
+}
+
 /// Holds the active workspace state independently of GPUI element construction.
 pub struct WorkspaceState {
     pub tabs: TabManager,
@@ -104,6 +134,7 @@ pub struct WorkspaceState {
     pub resizing_sidebar: bool,
     pub paths_ready: bool,
     pub session_path: Option<PathBuf>,
+    pub wordcraft_cache_dir: PathBuf,
     pub history: HistoryStore,
     pub recent_entries: Vec<HistoryEntry>,
     pub favorite_entries: Vec<HistoryEntry>,
@@ -121,12 +152,14 @@ pub struct WorkspaceState {
 impl WorkspaceState {
     /// Initializes workspace state from platform directories and any CLI file arguments.
     pub fn initialize(cli_paths: Vec<PathBuf>) -> Self {
-        let (paths_ready, session_path, history) = match AppPaths::discover().and_then(|paths| {
-            paths.ensure_dirs()?;
-            Ok(paths)
-        }) {
+        let (paths_ready, session_path, wordcraft_cache_dir, history) = match AppPaths::discover()
+            .and_then(|paths| {
+                paths.ensure_dirs()?;
+                Ok(paths)
+            }) {
             Ok(paths) => {
                 let session_file = paths.data_dir.join("session.json");
+                let wc_cache = paths.cache_dir.join("wordcraft");
                 let db_file = paths.data_dir.join("history.sqlite");
                 let store = match HistoryStore::open(&db_file) {
                     Ok(store) => store,
@@ -136,12 +169,13 @@ impl WorkspaceState {
                     }
                 };
                 LogEvent::info("startup", "workspace storage initialized");
-                (true, Some(session_file), store)
+                (true, Some(session_file), wc_cache, store)
             }
             Err(err) => {
                 tracing::warn!(category = %err.category(), "{}", err.message());
                 let store = HistoryStore::open_in_memory().expect("in-memory sqlite fallback");
-                (false, None, store)
+                let wc_cache = std::env::temp_dir().join("omniview-wordcraft-cache");
+                (false, None, wc_cache, store)
             }
         };
 
@@ -192,6 +226,7 @@ impl WorkspaceState {
             resizing_sidebar: false,
             paths_ready,
             session_path,
+            wordcraft_cache_dir,
             history,
             recent_entries: Vec::new(),
             favorite_entries: Vec::new(),
@@ -253,18 +288,12 @@ impl WorkspaceState {
 
     pub fn active_pdf(&self) -> Option<&LoadedPdf> {
         let tab = self.active_tab()?;
-        match self.contents.get(&tab.id) {
-            Some(TabContent::Pdf(pdf)) => Some(pdf),
-            _ => None,
-        }
+        self.contents.get(&tab.id)?.as_pdf()
     }
 
     pub fn active_pdf_mut(&mut self) -> Option<&mut LoadedPdf> {
         let tab_id = self.active_tab()?.id;
-        match self.contents.get_mut(&tab_id) {
-            Some(TabContent::Pdf(pdf)) => Some(pdf),
-            _ => None,
-        }
+        self.contents.get_mut(&tab_id)?.as_pdf_mut()
     }
 
     pub fn active_text(&self) -> Option<&LoadedText> {
@@ -352,15 +381,15 @@ impl WorkspaceState {
             Some(TabContent::Markdown(md)) => md.editor.is_dirty(),
             Some(TabContent::Structured(st)) => st.editor.is_dirty(),
             Some(TabContent::Text(txt)) => txt.editor.is_dirty(),
-            Some(TabContent::Pdf(pdf)) => pdf.dirty,
-            _ => false,
+            Some(content) => content.as_pdf().is_some_and(|pdf| pdf.dirty),
+            None => false,
         }
     }
 
     /// Returns contextual sidebar sections appropriate for the active document.
     pub fn available_sidebar_sections(&self) -> Vec<SidebarSection> {
         if let Some(tab) = self.active_tab() {
-            if tab.format_label == "PDF" {
+            if self.active_pdf().is_some() || tab.format_label == "PDF" {
                 return vec![
                     SidebarSection::Thumbnails,
                     SidebarSection::Contents,
