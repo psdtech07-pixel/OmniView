@@ -1,6 +1,6 @@
 # OmniView
 
-**Status:** Phases A–H built (Markdown, JSON/YAML/TOML/XML, PDFium reader + annotations/Undo/Redo/Organize Pages, TXT/LOG editor, Images & CBZ Comics, CSV/TSV/XLSX/ODS Spreadsheets, WordCraft-backed DOCX/ODT `Original` + `Simple` view, RTF & PPTX/ODP Office viewer) — 67/67 tests passing, zero clippy warnings
+**Status:** Phases A–I built (Markdown, JSON/YAML/TOML/XML, PDFium reader + annotations/Undo/Redo/Organize Pages, TXT/LOG editor, Images & CBZ Comics, CSV/TSV/XLSX/ODS Spreadsheets, WordCraft-backed DOCX/ODT `Original` + `Simple`, RTF & PPTX/ODP Office viewer, EPUB/FB2/Offline HTML Ebook reader) — 70/70 tests passing, zero clippy warnings
 **Identity:** Offline-first, minimalist, multi-format document viewer with lightweight editing and local document operations  
 **Stack:** **GPUI (`=0.3.0`) + Rust** (Cargo workspace, Rust 2024, `unsafe_code = "deny"`)  
 **Platforms:** Linux (primary) → Windows → macOS → Android (separate future Kotlin + Jetpack Compose app reusing Rust core)

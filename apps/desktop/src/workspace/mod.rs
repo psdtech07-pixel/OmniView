@@ -12,6 +12,7 @@ use omniview_document_session::{
     HistoryEntry, HistoryStore, SESSION_SCHEMA_VERSION, SessionSnapshot, load_session,
     save_session_atomic,
 };
+use omniview_format_ebook::EbookFormatFactory;
 use omniview_format_markdown::MarkdownFormatFactory;
 use omniview_format_media::{ComicFormatFactory, ImageFormatFactory};
 use omniview_format_office::OfficeFormatFactory;
@@ -25,6 +26,7 @@ use zeroize::Zeroizing;
 use crate::commands::{CommandDescriptor, filter_commands};
 use crate::tabs::{TabManager, WorkspaceTab};
 use crate::themes::ThemeMode;
+use crate::views::ebook::LoadedEbook;
 use crate::views::markdown::LoadedMarkdown;
 use crate::views::media::{LoadedComic, LoadedImage};
 use crate::views::office::{DocxPdfState, LoadedOffice, OfficeViewMode};
@@ -81,6 +83,7 @@ pub enum TabContent {
     Comic(Box<LoadedComic>),
     Spreadsheet(Box<LoadedSpreadsheet>),
     Office(Box<LoadedOffice>),
+    Ebook(Box<LoadedEbook>),
     PasswordRequired {
         path: PathBuf,
         wrong_attempt: bool,
@@ -216,6 +219,7 @@ impl WorkspaceState {
         registry.register(Arc::new(ComicFormatFactory));
         registry.register(Arc::new(SpreadsheetFormatFactory));
         registry.register(Arc::new(OfficeFormatFactory));
+        registry.register(Arc::new(EbookFormatFactory));
 
         let mut state = Self {
             tabs,
@@ -380,6 +384,22 @@ impl WorkspaceState {
         }
     }
 
+    pub fn active_ebook(&self) -> Option<&LoadedEbook> {
+        let tab = self.active_tab()?;
+        match self.contents.get(&tab.id) {
+            Some(TabContent::Ebook(book)) => Some(book),
+            _ => None,
+        }
+    }
+
+    pub fn active_ebook_mut(&mut self) -> Option<&mut LoadedEbook> {
+        let tab_id = self.active_tab()?.id;
+        match self.contents.get_mut(&tab_id) {
+            Some(TabContent::Ebook(book)) => Some(book),
+            _ => None,
+        }
+    }
+
     pub fn tab_is_dirty(&self, tab_id: TabId) -> bool {
         match self.contents.get(&tab_id) {
             Some(TabContent::Markdown(md)) => md.editor.is_dirty(),
@@ -407,6 +427,18 @@ impl WorkspaceState {
             }
             if tab.format_label == "SLIDE" {
                 return vec![SidebarSection::Thumbnails, SidebarSection::Library];
+            }
+            if let Some(book) = self.active_ebook() {
+                if book.chapter_count() > 1 {
+                    return vec![
+                        SidebarSection::Contents,
+                        SidebarSection::Bookmarks,
+                        SidebarSection::Library,
+                    ];
+                }
+                if !book.doc.outline.is_empty() {
+                    return vec![SidebarSection::Contents, SidebarSection::Library];
+                }
             }
             if self
                 .active_office()

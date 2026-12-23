@@ -13,6 +13,7 @@ use omniview_core::{ErrorCategory, LogEvent, TabId};
 use omniview_document_editor::{clear_recovery_snapshot, save_file_atomic, save_recovery_snapshot};
 use omniview_document_jobs::{CancellationToken, JobOutcome, JobPriority};
 use omniview_document_source::{DocumentSource, LocalFileSource};
+use omniview_format_ebook::EbookDocument;
 use omniview_format_markdown::MarkdownDocument;
 use omniview_format_media::{ComicArchive, ImageDocument};
 use omniview_format_office::OfficeDocument;
@@ -35,6 +36,7 @@ use crate::ui::{
     menu_row, omniview_mark, pill_group, primary_button, segment_button, segment_icon_button,
     shell_button,
 };
+use crate::views::ebook::{LoadedEbook, render_ebook_view};
 use crate::views::markdown::{
     LoadedMarkdown, MarkdownViewMode, PreparedMarkdown, render_markdown_view,
 };
@@ -148,6 +150,7 @@ impl OmniViewShell {
             && resolved_id != Some("comic")
             && resolved_id != Some("spreadsheet")
             && resolved_id != Some("office")
+            && resolved_id != Some("ebook")
         {
             self.state.contents.insert(
                 tab_id,
@@ -179,8 +182,10 @@ impl OmniViewShell {
             Comic(ComicArchive),
             Spreadsheet(SpreadsheetDocument),
             Office(OfficeDocument),
+            Ebook(EbookDocument),
         }
 
+        let ebook_base_dir = base_dir.clone();
         let submit =
             self.state
                 .scheduler
@@ -213,6 +218,13 @@ impl OmniViewShell {
                     } else if resolved_id == Some("office") {
                         let doc = OfficeDocument::from_source(source.as_ref(), &limits)?;
                         Ok(PreparedDoc::Office(doc))
+                    } else if resolved_id == Some("ebook") {
+                        let doc = EbookDocument::from_source(
+                            source.as_ref(),
+                            ebook_base_dir.as_deref(),
+                            &limits,
+                        )?;
+                        Ok(PreparedDoc::Ebook(doc))
                     } else {
                         let doc = MarkdownDocument::open_from_source(source.as_ref())?;
                         Ok(PreparedDoc::Markdown(PreparedMarkdown::build(doc, dark)))
@@ -342,6 +354,28 @@ impl OmniViewShell {
                                             cx,
                                         );
                                     }
+                                }
+                                JobOutcome::Completed {
+                                    value: PreparedDoc::Ebook(doc),
+                                    ..
+                                } => {
+                                    let mut loaded = LoadedEbook::from_document(doc);
+                                    if let Ok(Some(pos)) =
+                                        shell.state.history.load_reading_position(&file_path)
+                                    {
+                                        loaded.go_to_chapter(pos.page_index);
+                                        if (12..=32).contains(&pos.zoom_percent) {
+                                            loaded.font_size_px = pos.zoom_percent;
+                                        }
+                                        loaded.line_spacing =
+                                            crate::views::ebook::LineSpacing::from_u8(
+                                                pos.layout_mode,
+                                            );
+                                    }
+                                    shell
+                                        .state
+                                        .contents
+                                        .insert(tab_id, TabContent::Ebook(Box::new(loaded)));
                                 }
                                 JobOutcome::Failed { error, .. } => {
                                     shell
@@ -689,6 +723,8 @@ impl OmniViewShell {
                     sp.zoom_in();
                 } else if let Some(off) = self.state.active_office_mut() {
                     off.zoom_in();
+                } else if let Some(book) = self.state.active_ebook_mut() {
+                    book.zoom_in();
                 }
             }
             CommandId::ZoomOut => {
@@ -707,6 +743,8 @@ impl OmniViewShell {
                     sp.zoom_out();
                 } else if let Some(off) = self.state.active_office_mut() {
                     off.zoom_out();
+                } else if let Some(book) = self.state.active_ebook_mut() {
+                    book.zoom_out();
                 }
             }
             CommandId::ResetZoom => {
@@ -725,6 +763,8 @@ impl OmniViewShell {
                     sp.reset_zoom();
                 } else if let Some(off) = self.state.active_office_mut() {
                     off.reset_zoom();
+                } else if let Some(book) = self.state.active_ebook_mut() {
+                    book.reset_zoom();
                 }
             }
             CommandId::CopySelection => {
@@ -1377,6 +1417,8 @@ impl OmniViewShell {
                         sp.update_search(String::new());
                     } else if let Some(off) = self.state.active_office_mut() {
                         off.update_search(String::new());
+                    } else if let Some(book) = self.state.active_ebook_mut() {
+                        book.run_search("");
                     }
                     cx.notify();
                 }
@@ -1401,6 +1443,10 @@ impl OmniViewShell {
                         let mut q = off.search_query.clone();
                         q.pop();
                         off.update_search(q);
+                    } else if let Some(book) = self.state.active_ebook_mut() {
+                        let mut q = book.search_query.clone();
+                        q.pop();
+                        book.run_search(&q);
                     }
                     cx.notify();
                 }
@@ -1431,6 +1477,10 @@ impl OmniViewShell {
                         && !off.search_hits.is_empty()
                     {
                         off.next_hit();
+                    } else if let Some(book) = self.state.active_ebook_mut()
+                        && !book.search_hits.is_empty()
+                    {
+                        book.step_search(true);
                     }
                     cx.notify();
                 }
@@ -1455,6 +1505,10 @@ impl OmniViewShell {
                         let mut q = off.search_query.clone();
                         q.push(' ');
                         off.update_search(q);
+                    } else if let Some(book) = self.state.active_ebook_mut() {
+                        let mut q = book.search_query.clone();
+                        q.push(' ');
+                        book.run_search(&q);
                     }
                     cx.notify();
                 }
@@ -1491,6 +1545,10 @@ impl OmniViewShell {
                             let mut q = off.search_query.clone();
                             q.push_str(s);
                             off.update_search(q);
+                        } else if let Some(book) = self.state.active_ebook_mut() {
+                            let mut q = book.search_query.clone();
+                            q.push_str(s);
+                            book.run_search(&q);
                         }
                         cx.notify();
                     }
@@ -1914,6 +1972,11 @@ impl OmniViewShell {
         if let Some(off) = self.state.active_office() {
             return self
                 .render_office_toolbar(&active, off, tokens, cx)
+                .into_any_element();
+        }
+        if let Some(book) = self.state.active_ebook() {
+            return self
+                .render_ebook_toolbar(&active, book, tokens, cx)
                 .into_any_element();
         }
         let md_info = self.state.active_markdown().map(|md| {
@@ -3227,6 +3290,16 @@ impl OmniViewShell {
                     layout_mode: comic.layout.to_u8(),
                 },
             );
+        } else if let Some(TabContent::Ebook(book)) = self.state.contents.get(&tab.id) {
+            let _ = self.state.history.save_reading_position(
+                &tab.path,
+                omniview_document_session::ReadingPosition {
+                    page_index: book.current_chapter,
+                    zoom_percent: book.font_size_px,
+                    rotation_deg: 0,
+                    layout_mode: book.line_spacing.to_u8(),
+                },
+            );
         }
     }
 
@@ -3255,6 +3328,16 @@ impl OmniViewShell {
                         zoom_percent: comic.zoom_percent,
                         rotation_deg: comic.rotation_deg,
                         layout_mode: comic.layout.to_u8(),
+                    },
+                );
+            } else if let Some(TabContent::Ebook(book)) = self.state.contents.get(&tab.id) {
+                let _ = self.state.history.save_reading_position(
+                    &tab.path,
+                    omniview_document_session::ReadingPosition {
+                        page_index: book.current_chapter,
+                        zoom_percent: book.font_size_px,
+                        rotation_deg: 0,
+                        layout_mode: book.line_spacing.to_u8(),
                     },
                 );
             }
@@ -4571,6 +4654,190 @@ impl OmniViewShell {
             )
     }
 
+    fn render_ebook_toolbar(
+        &self,
+        active: &crate::tabs::WorkspaceTab,
+        book: &LoadedEbook,
+        tokens: ThemeTokens,
+        cx: &mut Context<Self>,
+    ) -> impl IntoElement {
+        let kind_label = book.kind().label();
+        let ch = book.current_chapter;
+        let total = book.chapter_count();
+        let font_label = book.font_family.label();
+        let font_px = book.font_size_px;
+        let spacing_label = book.line_spacing.label();
+        let width_label = book.width.label();
+        let is_marked = book.bookmarks.contains(&ch);
+        let fav_path = active.path.clone();
+        let is_fav = self.state.is_favorite(&active.path);
+
+        div()
+            .flex_none()
+            .flex()
+            .items_center()
+            .justify_between()
+            .h(px(38.))
+            .px_3p5()
+            .gap_3()
+            .bg(tokens.surface)
+            .border_b_1()
+            .border_color(tokens.border_subtle)
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_2()
+                    .child(badge(kind_label, tokens.accent_soft, tokens.accent))
+                    .when(total > 1, |this| {
+                        this.child(
+                            pill_group(tokens)
+                                .child(segment_button(
+                                    "book-prev",
+                                    "◀",
+                                    tokens,
+                                    false,
+                                    cx.listener(|this, _ev, _w, cx| {
+                                        if let Some(b) = this.state.active_ebook_mut() {
+                                            b.step_chapter(-1);
+                                            cx.notify();
+                                        }
+                                    }),
+                                ))
+                                .child(
+                                    div()
+                                        .px_2()
+                                        .text_xs()
+                                        .text_color(tokens.text_primary)
+                                        .child(format!("{} / {total}", ch + 1)),
+                                )
+                                .child(segment_button(
+                                    "book-next",
+                                    "▶",
+                                    tokens,
+                                    false,
+                                    cx.listener(|this, _ev, _w, cx| {
+                                        if let Some(b) = this.state.active_ebook_mut() {
+                                            b.step_chapter(1);
+                                            cx.notify();
+                                        }
+                                    }),
+                                )),
+                        )
+                    }),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1p5()
+                    .child(ghost_button(
+                        "book-font-family",
+                        font_label,
+                        tokens,
+                        false,
+                        cx.listener(|this, _ev, _w, cx| {
+                            if let Some(b) = this.state.active_ebook_mut() {
+                                b.font_family = b.font_family.toggle();
+                                cx.notify();
+                            }
+                        }),
+                    ))
+                    .child(
+                        pill_group(tokens)
+                            .child(segment_button(
+                                "book-font-dec",
+                                "A−",
+                                tokens,
+                                false,
+                                cx.listener(|this, _ev, _w, cx| {
+                                    if let Some(b) = this.state.active_ebook_mut() {
+                                        b.zoom_out();
+                                        cx.notify();
+                                    }
+                                }),
+                            ))
+                            .child(segment_button(
+                                "book-font-reset",
+                                format!("{font_px}px"),
+                                tokens,
+                                false,
+                                cx.listener(|this, _ev, _w, cx| {
+                                    if let Some(b) = this.state.active_ebook_mut() {
+                                        b.reset_zoom();
+                                        cx.notify();
+                                    }
+                                }),
+                            ))
+                            .child(segment_button(
+                                "book-font-inc",
+                                "A+",
+                                tokens,
+                                false,
+                                cx.listener(|this, _ev, _w, cx| {
+                                    if let Some(b) = this.state.active_ebook_mut() {
+                                        b.zoom_in();
+                                        cx.notify();
+                                    }
+                                }),
+                            )),
+                    )
+                    .child(ghost_button(
+                        "book-spacing",
+                        spacing_label,
+                        tokens,
+                        false,
+                        cx.listener(|this, _ev, _w, cx| {
+                            if let Some(b) = this.state.active_ebook_mut() {
+                                b.line_spacing = b.line_spacing.cycle();
+                                cx.notify();
+                            }
+                        }),
+                    ))
+                    .child(ghost_button(
+                        "book-width",
+                        width_label,
+                        tokens,
+                        false,
+                        cx.listener(|this, _ev, _w, cx| {
+                            if let Some(b) = this.state.active_ebook_mut() {
+                                b.width = b.width.cycle();
+                                cx.notify();
+                            }
+                        }),
+                    )),
+            )
+            .child(
+                div()
+                    .flex()
+                    .items_center()
+                    .gap_1p5()
+                    .when(total > 1, |this| {
+                        this.child(ghost_button(
+                            "book-mark",
+                            if is_marked { "★ Ch" } else { "☆ Ch" },
+                            tokens,
+                            is_marked,
+                            cx.listener(|this, _ev, _w, cx| {
+                                if let Some(b) = this.state.active_ebook_mut() {
+                                    b.toggle_bookmark();
+                                    cx.notify();
+                                }
+                            }),
+                        ))
+                    })
+                    .child(ghost_button(
+                        "book-fav",
+                        if is_fav { "★" } else { "☆" },
+                        tokens,
+                        is_fav,
+                        cx.listener(move |this, _ev, _w, cx| {
+                            this.toggle_favorite_path(&fav_path, cx);
+                        }),
+                    )),
+            )
+    }
+
     fn render_search_bar(&self, tokens: ThemeTokens, cx: &mut Context<Self>) -> impl IntoElement {
         let (query, match_count, active_match) = self
             .state
@@ -4611,6 +4878,15 @@ impl OmniViewShell {
                         off.search_query.clone(),
                         off.search_hits.len(),
                         off.active_hit,
+                    )
+                })
+            })
+            .or_else(|| {
+                self.state.active_ebook().map(|book| {
+                    (
+                        book.search_query.clone(),
+                        book.search_hits.len(),
+                        book.active_hit,
                     )
                 })
             })
@@ -4995,6 +5271,21 @@ impl OmniViewShell {
                             this.child(self.render_search_bar(tokens, cx))
                         })
                         .child(render_office_view(off, tokens, cx))
+                        .into_any_element();
+                }
+                Some(TabContent::Ebook(book)) => {
+                    return div()
+                        .flex()
+                        .flex_col()
+                        .flex_1()
+                        .h_full()
+                        .min_h(px(0.))
+                        .min_w(px(0.))
+                        .overflow_hidden()
+                        .when(self.state.search_open, |this| {
+                            this.child(self.render_search_bar(tokens, cx))
+                        })
+                        .child(render_ebook_view(book, tokens, cx))
                         .into_any_element();
                 }
                 Some(TabContent::Pdf(pdf)) => {

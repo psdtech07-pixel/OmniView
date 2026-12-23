@@ -11,6 +11,7 @@ members = [
     "crates/document-security",
     "crates/document-session",
     "crates/document-source",
+    "crates/formats/ebook",
     "crates/formats/markdown",
     "crates/formats/media",
     "crates/formats/office",
@@ -38,6 +39,7 @@ omniview-document-registry = { path = "crates/document-registry" }
 omniview-document-security = { path = "crates/document-security" }
 omniview-document-session = { path = "crates/document-session" }
 omniview-document-source = { path = "crates/document-source" }
+omniview-format-ebook = { path = "crates/formats/ebook" }
 omniview-format-markdown = { path = "crates/formats/markdown" }
 omniview-format-media = { path = "crates/formats/media" }
 omniview-format-office = { path = "crates/formats/office" }

@@ -23,6 +23,7 @@ omniview-document-registry.workspace = true
 omniview-document-security.workspace = true
 omniview-document-session.workspace = true
 omniview-document-source.workspace = true
+omniview-format-ebook.workspace = true
 omniview-format-markdown.workspace = true
 omniview-format-media.workspace = true
 omniview-format-office.workspace = true

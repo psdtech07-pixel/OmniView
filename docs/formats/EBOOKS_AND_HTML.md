@@ -1,6 +1,8 @@
 # Formats: Ebooks & Offline HTML
 
-**Status:** Required v1.0 scope (Phase I — not yet implemented).
+**Status:** **Phase I implemented & tested** (`crates/formats/ebook`, `apps/desktop/src/views/ebook.rs`). Pure safe Rust (`unsafe_code = "deny"`), zero new dependencies, zero WebView, offline-first.
 
-- **EPUB / FB2:** reflowable reading, chapter nav, TOC, bookmarks, reading position restore, font size/family, width, line spacing, light/dark reading themes, search, progress indicator. Archive limits enforced.
-- **Offline HTML:** safe static subset rendering, contained local CSS/images, nav, search. **Remote content and JavaScript disabled by default.**
+- **EPUB 2/3 (`.epub`):** safe ZIP reader enforcing `omniview-document-security` Zip-Slip, entry-count, size, and compression-ratio limits; reads `META-INF/container.xml`, OPF metadata/manifest/spine, optional NCX TOC titles, XHTML chapters, and embedded images (`max_image_pixels` guarded).
+- **FB2 (`.fb2`):** XML reader with DOCTYPE/DTD blocked against XXE, depth-capped, extracting `<title-info>`, `<section>` chapters, formatted `<p>`/`<subtitle>`/`<cite>`/`<v>` blocks, and embedded base64 `<binary>` images.
+- **Offline HTML (`.html`, `.htm`, `.xhtml`):** static subset renderer stripping `<script>`, `<style>`, `<noscript>`, `<iframe>`, `<object>`, `<embed>`, and `<svg>` blocks; blocks remote images and external stylesheets with an honest **Offline** privacy banner; blocks unsafe URI schemes (`javascript:`, `vbscript:`, `data:text/html`, `file:`); resolves local relative `<img>` files strictly inside the document directory via `resolve_safe_local_relative`.
+- **Shared Reading Experience (`apps/desktop/src/views/ebook.rs`):** calm paper-sheet reflowable reader following Dark/Light themes, chapter navigation (`◀ 1 / N ▶`), `Contents` TOC sidebar jump, `Marks` chapter bookmarks, `Serif | Sans` toggle, font size (`12–32 px`), line spacing (`1.35×` / `1.6×` / `1.9×`), reading width (`Narrow` / `Normal` / `Wide`), `Ctrl+F` search next/prev, chapter reading-progress footer, and SQLite reading-position persistence.

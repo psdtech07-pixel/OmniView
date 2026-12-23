@@ -51,8 +51,9 @@
     - **DOCX & ODT `Simple` view, `RTF`:** pure-safe-Rust structured reader (zero new crates, macros disabled, Zip-Slip / decompression-bomb / XML-depth / DTD-XXE / `max_image_pixels` guarded) extracting headings & `Contents` outline, paragraphs, lists, tables, headers/footers, and embedded raster images. Rendered on a Papers-style reading sheet with zoom, `Ctrl+F` search, and copy.
     - **Known future improvements:** floating/anchored images, SmartArt, native charts, OMML equations, footnotes/endnotes, multi-column sections, comments/tracked changes, password-protected DOCX/ODT, and complex RTL/Indic/CJK shaping.
   - **Presentations (`PPTX`/`PPTM`, `ODP`):** crisp 16:9 slide stage with `◀ 1 / N ▶` + arrow/`PageUp`/`PageDown`/`Home`/`End`/`Space` nav, sidebar `Pages` slide list, embedded images, toggleable **Speaker Notes** panel, search across slides & notes, and honest fidelity disclosure in `Ctrl+I`.
-- [ ] **Phase I — Ebooks & Offline HTML (EPUB, FB2, HTML)**
-  - Reflowable TOC/bookmarks/position/fonts/themes/search; offline-only HTML with JS & remote assets disabled.
+- [x] **Phase I — Ebooks & Offline HTML (`crates/formats/ebook`)**
+  - Pure-safe-Rust **EPUB 2/3**, **FB2**, and **offline HTML** engine (zero new crates, no WebView, Zip-Slip / decompression-bomb / DTD-XXE / `max_image_pixels` guarded, scripts & remote assets blocked, contained local relative images only).
+  - Reflowable paper-sheet GPUI view (`apps/desktop/src/views/ebook.rs`) with chapter nav (`◀ 1 / N ▶`), `Contents` TOC sidebar jump, `Marks` chapter bookmarks, `Serif | Sans`, font size (`12–32 px`), line spacing (`1.35×`/`1.6×`/`1.9×`), reading width, `Ctrl+F` search next/prev, offline privacy banner, reading progress footer, and SQLite reading-position restore.
 - [ ] **Phase J — v1.0 Integration, Conversion & Stabilization**
   - Local conversion pipeline + compatibility matrix (optional external LibreOffice), performance profiling, security audit, Linux packaging, Windows & macOS ports. (Android separate Kotlin + Compose prototype follows.)
 

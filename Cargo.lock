@@ -3572,6 +3572,7 @@ dependencies = [
  "omniview-document-security",
  "omniview-document-session",
  "omniview-document-source",
+ "omniview-format-ebook",
  "omniview-format-markdown",
  "omniview-format-media",
  "omniview-format-office",
@@ -3643,6 +3644,22 @@ name = "omniview-document-source"
 version = "0.1.0-alpha.0"
 dependencies = [
  "omniview-core",
+]
+
+[[package]]
+name = "omniview-format-ebook"
+version = "0.1.0-alpha.0"
+dependencies = [
+ "flate2",
+ "omniview-core",
+ "omniview-document-jobs",
+ "omniview-document-model",
+ "omniview-document-registry",
+ "omniview-document-security",
+ "omniview-document-source",
+ "omniview-format-media",
+ "quick-xml 0.42.0",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

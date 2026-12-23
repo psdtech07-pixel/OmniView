@@ -234,6 +234,7 @@ fn render_contents_view(
                 .active_office()
                 .map(|off| off.doc.outline().to_vec())
         })
+        .or_else(|| shell.state.active_ebook().map(|b| b.doc.outline.clone()))
         .unwrap_or_default();
     let is_pdf = shell.state.active_pdf().is_some();
 
@@ -314,6 +315,9 @@ fn collect_outline_rows(
                             schedule_pdf_prefetches(this, tab_id, cx);
                             cx.notify();
                         }
+                    } else if let Some(book) = this.state.active_ebook_mut() {
+                        book.go_to_chapter(page_idx);
+                        cx.notify();
                     } else if let Some(md) = this.state.active_markdown() {
                         md.jump_to_source_line(page_idx + 1);
                         cx.notify();
@@ -796,6 +800,83 @@ fn render_bookmarks_view(
     let Some(tab_id) = shell.state.active_tab().map(|t| t.id) else {
         return div().into_any_element();
     };
+    if let Some(book) = shell.state.active_ebook() {
+        let cur = book.current_chapter;
+        let is_marked = book.bookmarks.contains(&cur);
+        let marks: Vec<(usize, String)> = book
+            .bookmarks
+            .iter()
+            .map(|&idx| {
+                let label = book
+                    .doc
+                    .chapters
+                    .get(idx)
+                    .map(|c| c.title.clone())
+                    .unwrap_or_else(|| format!("Chapter {}", idx + 1));
+                (idx, label)
+            })
+            .collect();
+        return div()
+            .w_full()
+            .flex()
+            .flex_col()
+            .px_2p5()
+            .py_3()
+            .gap_2()
+            .child(ghost_button(
+                "book-mark-toggle",
+                if is_marked {
+                    "★ Remove chapter mark"
+                } else {
+                    "☆ Bookmark chapter"
+                },
+                tokens,
+                is_marked,
+                cx.listener(move |this, _ev, _w, cx| {
+                    if let Some(b) = this.state.active_ebook_mut() {
+                        b.toggle_bookmark();
+                    }
+                    cx.notify();
+                }),
+            ))
+            .when(marks.is_empty(), |this| {
+                this.child(
+                    div()
+                        .px_2()
+                        .py_2()
+                        .text_xs()
+                        .text_color(tokens.text_disabled)
+                        .child("No chapter bookmarks yet."),
+                )
+            })
+            .children(marks.into_iter().map(|(ch_idx, label)| {
+                div()
+                    .id(("book-bookmark-row", ch_idx))
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .px_2p5()
+                    .py_1p5()
+                    .rounded(px(5.))
+                    .cursor_pointer()
+                    .hover(|s| s.bg(tokens.surface_raised))
+                    .on_click(cx.listener(move |this, _ev, _w, cx| {
+                        if let Some(b) = this.state.active_ebook_mut() {
+                            b.go_to_chapter(ch_idx);
+                        }
+                        cx.notify();
+                    }))
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(tokens.text_primary)
+                            .truncate()
+                            .child(label),
+                    )
+                    .child(div().text_xs().text_color(tokens.accent).child("★"))
+            }))
+            .into_any_element();
+    }
     let Some(pdf) = shell.state.active_pdf() else {
         return div().into_any_element();
     };
