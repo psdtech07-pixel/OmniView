@@ -1,0 +1,24 @@
+[workspace]
+resolver = "3"
+members = ["."]
+
+[package]
+name = "deckcraft-bridge"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+
+[dependencies]
+deckcraft-pptx = { git = "https://github.com/storytold/deckcraft", rev = "e26adcac8c633d4c84476c1c86a93edc62b5c6d6" }
+deckcraft-pdf = { git = "https://github.com/storytold/deckcraft", rev = "e26adcac8c633d4c84476c1c86a93edc62b5c6d6" }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 16
+debug = 0
+
+# Required by craft-pdf / deckcraft-pdf. Kept in this isolated workspace so
+# OmniView's main Cargo.toml / Cargo.lock stays free of DeckCraft patches.
+[patch.crates-io]
+krilla = { git = "https://github.com/storytold/craft-libs", rev = "c7f3ca30aba60683533097983e3a3a18eace6348", version = "=0.8.2" }
