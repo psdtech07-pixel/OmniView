@@ -324,10 +324,11 @@ impl OmniViewShell {
                                     value: PreparedDoc::Office(doc),
                                     ..
                                 } => {
-                                    let use_wc = matches!(
+                                    let use_helper = matches!(
                                         doc.kind,
                                         omniview_format_office::OfficeKind::Docx
                                             | omniview_format_office::OfficeKind::Odt
+                                            | omniview_format_office::OfficeKind::Pptx
                                     );
                                     shell.state.contents.insert(
                                         tab_id,
@@ -335,7 +336,7 @@ impl OmniViewShell {
                                             doc,
                                         ))),
                                     );
-                                    if use_wc {
+                                    if use_helper {
                                         shell.schedule_wordcraft_load(
                                             tab_id,
                                             file_path.clone(),
@@ -446,15 +447,20 @@ impl OmniViewShell {
         doc_path: PathBuf,
         cx: &mut Context<Self>,
     ) {
-        let kind_label = if let Some(TabContent::Office(off)) = self.state.contents.get_mut(&tab_id)
-        {
-            if matches!(off.docx_pdf, DocxPdfState::Loading) {
+        let (kind_label, is_deckcraft) =
+            if let Some(TabContent::Office(off)) = self.state.contents.get_mut(&tab_id) {
+                if matches!(off.docx_pdf, DocxPdfState::Loading) {
+                    return;
+                }
+                off.docx_pdf = DocxPdfState::Loading;
+                (off.kind().label(), off.uses_deckcraft())
+            } else {
                 return;
-            }
-            off.docx_pdf = DocxPdfState::Loading;
-            off.kind().label()
+            };
+        let engine_name = if is_deckcraft {
+            "DeckCraft"
         } else {
-            return;
+            "WordCraft"
         };
 
         let cache_dir = self.state.wordcraft_cache_dir.clone();
@@ -463,11 +469,19 @@ impl OmniViewShell {
             let result = cx
                 .background_executor()
                 .spawn(async move {
-                    let converted = omniview_format_office::wordcraft::convert_docx_cached(
-                        &path_for_worker,
-                        &cache_dir,
-                        None,
-                    )
+                    let converted = if is_deckcraft {
+                        omniview_format_office::wordcraft::convert_pptx_cached(
+                            &path_for_worker,
+                            &cache_dir,
+                            None,
+                        )
+                    } else {
+                        omniview_format_office::wordcraft::convert_docx_cached(
+                            &path_for_worker,
+                            &cache_dir,
+                            None,
+                        )
+                    }
                     .map_err(|e| e.to_string())?;
                     let session = PdfSession::open_path(
                         converted.pdf_path.clone(),
@@ -495,8 +509,9 @@ impl OmniViewShell {
                         }
                         off.docx_pdf = DocxPdfState::Ready(Box::new(loaded));
                         if !cache_hit {
-                            shell.state.status_notice =
-                                Some(format!("Rendered {kind_label} Original view via WordCraft"));
+                            shell.state.status_notice = Some(format!(
+                                "Rendered {kind_label} Original view via {engine_name}"
+                            ));
                         }
                         schedule_pdf_prefetches(shell, tab_id, cx);
                     }
@@ -2250,7 +2265,7 @@ impl OmniViewShell {
         let use_wc = self
             .state
             .active_office()
-            .is_some_and(LoadedOffice::uses_wordcraft);
+            .is_some_and(LoadedOffice::uses_pdf_original_view);
 
         div()
             .flex_none()
@@ -4393,7 +4408,7 @@ impl OmniViewShell {
         let cur = off.current_slide;
         let total = off.slide_count();
         let show_notes = off.show_notes;
-        let use_wc = off.uses_wordcraft();
+        let use_wc = off.uses_pdf_original_view();
         let tab_id = active.id;
         let doc_path = active.path.clone();
         let zoom = off.zoom_percent;
@@ -4453,7 +4468,7 @@ impl OmniViewShell {
                                 )),
                         )
                     })
-                    .when(!is_pres, |this| {
+                    .when(!is_pres || use_wc, |this| {
                         let mode = off.view_mode;
                         this.child(
                             pill_group(tokens)
@@ -4851,8 +4866,13 @@ impl OmniViewShell {
                         .into_any_element();
                 }
                 Some(TabContent::Office(off)) => {
-                    if off.uses_wordcraft() && off.view_mode == OfficeViewMode::Original {
+                    if off.uses_pdf_original_view() && off.view_mode == OfficeViewMode::Original {
                         let kind_label = off.kind().label();
+                        let engine_name = if off.uses_deckcraft() {
+                            "DeckCraft"
+                        } else {
+                            "WordCraft"
+                        };
                         match &off.docx_pdf {
                             DocxPdfState::Ready(pdf) => {
                                 return div()
@@ -4888,7 +4908,7 @@ impl OmniViewShell {
                                             .font_weight(FontWeight::MEDIUM)
                                             .text_color(tokens.text_primary)
                                             .child(format!(
-                                                "Rendering {kind_label} with WordCraft…"
+                                                "Rendering {kind_label} with {engine_name}…"
                                             )),
                                     )
                                     .child(ghost_button(

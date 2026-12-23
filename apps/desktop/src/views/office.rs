@@ -117,6 +117,17 @@ impl LoadedOffice {
         matches!(self.doc.kind, OfficeKind::Docx | OfficeKind::Odt)
     }
 
+    /// True for presentations rendered via DeckCraft PDFium in `Original` view (`PPTX`).
+    /// Note: ODP is not yet supported by DeckCraft or `craft-odf`.
+    pub fn uses_deckcraft(&self) -> bool {
+        matches!(self.doc.kind, OfficeKind::Pptx)
+    }
+
+    /// True when `Original` view is backed by a PDFium-rendered helper PDF (`DOCX`, `ODT`, `PPTX`).
+    pub fn uses_pdf_original_view(&self) -> bool {
+        self.uses_wordcraft() || self.uses_deckcraft()
+    }
+
     pub fn is_presentation(&self) -> bool {
         self.doc.kind.is_presentation()
     }

@@ -48,6 +48,16 @@ pub struct WordcraftPdf {
     pub cache_hit: bool,
 }
 
+/// Locates the `deckcraft-bridge` helper binary for PPTX Original view.
+///
+/// Search order:
+/// 1. `OMNIVIEW_DECKCRAFT_BRIDGE` environment variable.
+/// 2. Sibling binary next to the current executable (packaged builds).
+/// 3. `tools/deckcraft-bridge/target/release/deckcraft-bridge` relative to workspace/exe root.
+pub fn find_deckcraft_binary() -> Option<PathBuf> {
+    find_helper_binary("OMNIVIEW_DECKCRAFT_BRIDGE", "deckcraft-bridge")
+}
+
 /// Locates the `wordcraft-bridge` helper binary.
 ///
 /// Search order:
@@ -55,43 +65,42 @@ pub struct WordcraftPdf {
 /// 2. Sibling binary next to the current executable (packaged builds).
 /// 3. `tools/wordcraft-bridge/target/release/wordcraft-bridge` relative to workspace/exe root.
 pub fn find_bridge_binary() -> Option<PathBuf> {
+    find_helper_binary("OMNIVIEW_WORDCRAFT_BRIDGE", "wordcraft-bridge")
+}
+
+fn find_helper_binary(env_var: &str, base_name: &str) -> Option<PathBuf> {
     let exe_name = if cfg!(windows) {
-        "wordcraft-bridge.exe"
+        format!("{base_name}.exe")
     } else {
-        "wordcraft-bridge"
+        base_name.to_owned()
     };
 
-    if let Some(override_path) = std::env::var_os("OMNIVIEW_WORDCRAFT_BRIDGE") {
+    if let Some(override_path) = std::env::var_os(env_var) {
         let path = PathBuf::from(override_path);
         if path.is_file() {
             return Some(path);
         }
     }
 
+    let rel_dir = format!("tools/{base_name}/target/release");
     let mut candidates = Vec::new();
     if let Ok(exe) = std::env::current_exe() {
         if let Some(dir) = exe.parent() {
-            candidates.push(dir.join(exe_name));
+            candidates.push(dir.join(&exe_name));
         }
         // target/debug/omniview -> repo root
         if let Some(root) = exe.parent().and_then(Path::parent).and_then(Path::parent) {
-            candidates.push(
-                root.join("tools/wordcraft-bridge/target/release")
-                    .join(exe_name),
-            );
+            candidates.push(root.join(&rel_dir).join(&exe_name));
         }
     }
     if let Ok(cwd) = std::env::current_dir() {
-        candidates.push(
-            cwd.join("tools/wordcraft-bridge/target/release")
-                .join(exe_name),
-        );
+        candidates.push(cwd.join(&rel_dir).join(&exe_name));
     }
 
     candidates.into_iter().find(|p| p.is_file())
 }
 
-/// Returns a deterministic prefix for WordCraft-rendered cache files (`docx-` or `odt-`).
+/// Returns a deterministic prefix for rendered cache files (`docx-`, `odt-`, or `pptx-`).
 fn cache_prefix(path: &Path) -> &'static str {
     match path
         .extension()
@@ -100,6 +109,7 @@ fn cache_prefix(path: &Path) -> &'static str {
         .as_deref()
     {
         Some("odt") => "odt",
+        Some("pptx" | "pptm") => "pptx",
         _ => "docx",
     }
 }
@@ -130,6 +140,25 @@ pub fn cache_key_for_file(doc_path: &Path) -> Result<String, WordcraftError> {
     feed(&mut hash, &mtime_nanos.to_le_bytes());
     let prefix = cache_prefix(&canonical);
     Ok(format!("{prefix}-{hash:016x}.pdf"))
+}
+
+/// Returns a cached DeckCraft PDF for a `.pptx` presentation, reusing the same
+/// atomic write, validation, and bounded pruning pipeline as WordCraft.
+pub fn convert_pptx_cached(
+    pptx_path: &Path,
+    cache_dir: &Path,
+    bridge_path: Option<&Path>,
+) -> Result<WordcraftPdf, WordcraftError> {
+    let resolved = match bridge_path {
+        Some(p) => Some(p.to_path_buf()),
+        None => Some(find_deckcraft_binary().ok_or_else(|| {
+            WordcraftError::ConversionFailed(
+                "DeckCraft renderer helper (deckcraft-bridge) was not found. Build tools/deckcraft-bridge with --release or set OMNIVIEW_DECKCRAFT_BRIDGE."
+                    .to_owned(),
+            )
+        })?),
+    };
+    convert_docx_cached(pptx_path, cache_dir, resolved.as_deref())
 }
 
 /// Returns a cached WordCraft PDF for `docx_path`, converting via `bridge_path` only when
@@ -347,6 +376,20 @@ mod tests {
         let k2 = cache_key_for_file(&odt).expect("key 2");
 
         assert!(k1.starts_with("odt-") && k1.ends_with(".pdf"));
+        assert_ne!(k1, k2);
+        let _ = fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn pptx_cache_key_uses_pptx_prefix_and_invalidates_on_change() {
+        let dir = temp_test_dir("pptx-key");
+        let pptx = dir.join("deck.pptx");
+        fs::write(&pptx, b"pptx-v1").expect("write v1");
+        let k1 = cache_key_for_file(&pptx).expect("key 1");
+        fs::write(&pptx, b"pptx-v2-longer").expect("write v2");
+        let k2 = cache_key_for_file(&pptx).expect("key 2");
+
+        assert!(k1.starts_with("pptx-") && k1.ends_with(".pdf"));
         assert_ne!(k1, k2);
         let _ = fs::remove_dir_all(&dir);
     }
