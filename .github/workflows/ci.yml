@@ -1,0 +1,93 @@
+name: CI
+
+on:
+  push:
+    branches: ["main"]
+  pull_request:
+    branches: ["main"]
+
+permissions:
+  contents: read
+
+env:
+  CARGO_TERM_COLOR: always
+  PDFIUM_BUILD: "8218"
+  PDFIUM_LINUX_SHA256: "b65f72ac27330bd778f737aa7f2db92d1749c67cda8e19a179d1328464e98aaa"
+
+jobs:
+  workspace:
+    name: Linux — fmt, clippy, test, build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config \
+            libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libfontconfig1-dev libfreetype-dev libasound2-dev \
+            libvulkan-dev libsqlite3-dev
+
+      - uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: rustfmt, clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Cache PDFium (chromium/8218 Linux x64 non-V8)
+        id: cache-pdfium
+        uses: actions/cache@v4
+        with:
+          path: vendor/pdfium
+          key: pdfium-linux-x64-${{ env.PDFIUM_BUILD }}-${{ env.PDFIUM_LINUX_SHA256 }}
+
+      - name: Fetch and verify PDFium
+        if: steps.cache-pdfium.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          mkdir -p vendor/pdfium
+          curl -fsSL \
+            "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F${PDFIUM_BUILD}/pdfium-linux-x64.tgz" \
+            -o /tmp/pdfium-linux-x64.tgz
+          tar -xzf /tmp/pdfium-linux-x64.tgz -C vendor/pdfium
+          rm -f /tmp/pdfium-linux-x64.tgz
+          echo "${PDFIUM_LINUX_SHA256}  vendor/pdfium/lib/libpdfium.so" | sha256sum -c -
+
+      - name: Verify cached PDFium checksum
+        run: echo "${PDFIUM_LINUX_SHA256}  vendor/pdfium/lib/libpdfium.so" | sha256sum -c -
+
+      - name: Check formatting
+        run: cargo fmt --all -- --check
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace tests (including real PDFium integration tests)
+        run: cargo test --workspace
+
+      - name: Build workspace
+        run: cargo build --workspace
+
+  bridges:
+    name: Linux — isolated conversion helpers
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        bridge:
+          - wordcraft-bridge
+          - deckcraft-bridge
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@1.100.1
+
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: tools/${{ matrix.bridge }} -> target
+
+      - name: Build ${{ matrix.bridge }} (release)
+        run: cargo build --release --locked --manifest-path "tools/${{ matrix.bridge }}/Cargo.toml"

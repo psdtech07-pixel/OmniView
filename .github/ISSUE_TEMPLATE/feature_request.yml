@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest a capability or UX improvement for OmniView.
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        OmniView is an offline-first, lightweight document viewer with lightweight editing and local operations.
+        Cloud services, accounts, telemetry, and mandatory embedded WebViews are out of scope.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem or use case
+      description: What workflow are you trying to accomplish?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: Describe the expected behavior and which document format(s) it applies to.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Any existing shortcuts, views, or workarounds?

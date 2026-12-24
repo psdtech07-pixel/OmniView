@@ -1,6 +1,6 @@
 # OmniView — Implementation Plan & Progress
 
-**Baseline:** Phases 1, 2, 3, and Markdown (Phase 5 of prior numbering) are built and verified. Phases A–J below represent the complete v1.0 roadmap.
+**Baseline:** Phases A–I are built and verified (**71/71 tests passing**, zero Clippy warnings, `fmt --check` clean) on `feat/phase-i-ebooks-html`. Phase J remains before v1.0 release.
 
 ## Phases
 - [x] **Phase A — Workspace Stabilization & Doc Consolidation**
@@ -47,17 +47,25 @@
   - Virtualized GPUI grid (`uniform_list`), multi-sheet bottom tab strip, sticky column headers (`A`, `B`, `C`, ...) with click-to-sort, sticky frozen rows, formula/inspector bar honestly distinguishing cached values from formula text (no recalculation claim), `Ctrl+F` search jump, cell selection & `Ctrl+C` copy, zoom (`70%–180%`), `Ctrl+I` metadata, and atomic **`Export CSV…`**.
 - [x] **Phase H — Office Documents (`crates/formats/office`)**
   - **Documents (`DOCX`/`DOCM`, `ODT`, `RTF`):**
-    - **DOCX & ODT `Original` view:** integrated WordCraft headless renderer (`tools/wordcraft-bridge`, pinned `wordcraft@c2505f8` + `craft-odf`/`craft-libs@c09cc99`) converting DOCX and ODT in the background to a bounded, mtime-invalidated PDF cache (`crates/formats/office/src/wordcraft.rs`) displayed inside OmniView's existing **PDFium** viewer (preserving zoom, text selection, search, copy, thumbnails, outline, bookmarks, annotations, undo/redo, and Save As PDF). Graceful error card with **Retry** and **Switch to Simple View**.
+    - **DOCX & ODT `Original` view:** integrated WordCraft headless renderer (`tools/wordcraft-bridge`, pinned `wordcraft@c2505f8` + `craft-odf`/`craft-libs@c09cc99`) converting DOCX and ODT in the background to a bounded, mtime-invalidated PDF cache (`crates/formats/office/src/conversion.rs`) displayed inside OmniView's existing **PDFium** viewer (preserving zoom, text selection, search, copy, thumbnails, outline, bookmarks, annotations, undo/redo, and Save As PDF). Graceful error card with **Retry** and **Switch to Simple View**.
     - **DOCX & ODT `Simple` view, `RTF`:** pure-safe-Rust structured reader (zero new crates, macros disabled, Zip-Slip / decompression-bomb / XML-depth / DTD-XXE / `max_image_pixels` guarded) extracting headings & `Contents` outline, paragraphs, lists, tables, headers/footers, and embedded raster images. Rendered on a Papers-style reading sheet with zoom, `Ctrl+F` search, and copy.
     - **Known future improvements:** floating/anchored images, SmartArt, native charts, OMML equations, footnotes/endnotes, multi-column sections, comments/tracked changes, password-protected DOCX/ODT, and complex RTL/Indic/CJK shaping.
   - **Presentations (`PPTX`/`PPTM`, `ODP`):**
     - **`PPTX` `Original` view:** integrated DeckCraft headless renderer (`tools/deckcraft-bridge`, pinned `deckcraft@e26adcac` + `craft-libs@c7f3ca30`, 16 MB stripped) reusing the exact same cached-PDF background worker and **PDFium** viewer (exact slide dimensions, shapes, gradients, tables, embedded images, selectable text layer, hyperlinks, bookmarks).
     - **`PPTX` `Simple` view & `ODP`:** existing 16:9 slide stage with `◀ 1 / N ▶` + keyboard nav, sidebar `Pages` list, embedded images, toggleable **Speaker Notes**, and search. (`ODP` is not supported by DeckCraft or `craft-odf` yet.)
 - [x] **Phase I — Ebooks & Offline HTML (`crates/formats/ebook`)**
-  - Pure-safe-Rust **EPUB 2/3**, **FB2**, and **offline HTML** engine (zero new crates, no WebView, Zip-Slip / decompression-bomb / DTD-XXE / `max_image_pixels` guarded, scripts & remote assets blocked, contained local relative images only).
-  - Reflowable paper-sheet GPUI view (`apps/desktop/src/views/ebook.rs`) with chapter nav (`◀ 1 / N ▶`), `Contents` TOC sidebar jump, `Marks` chapter bookmarks, `Serif | Sans`, font size (`12–32 px`), line spacing (`1.35×`/`1.6×`/`1.9×`), reading width, `Ctrl+F` search next/prev, offline privacy banner, reading progress footer, and SQLite reading-position restore.
+  - [x] Pure-safe-Rust **EPUB 2/3**, **FB2**, and **offline HTML** engine (zero new crates, no WebView, Zip-Slip / decompression-bomb / DTD-XXE / `max_image_pixels` / `8 MiB` single-image guards, scripts & remote assets blocked, contained local relative images only).
+  - [x] Reflowable paper-sheet GPUI view (`apps/desktop/src/views/ebook.rs`) upgraded to variable-height **`gpui::list(ListState)` virtualization** with lazy per-chapter `RenderImage` uploads (eliminating chapter hang), chapter nav (`◀ 1 / N ▶`), `Contents` TOC sidebar jump, `Marks` chapter bookmarks, `Serif | Sans`, font size (`12–32 px`), line spacing (`1.35×`/`1.6×`/`1.9×`), reading width, `Ctrl+F` search next/prev, offline privacy banner, reading progress footer, and SQLite reading-position restore.
+- [x] **Shared Viewport Polish — Cross-Format Scrollbars (`apps/desktop/src/components/scrollbar.rs`)**
+  - [x] Reusable Papers-inspired vertical scrollbar overlay (6 px rounded thumb, hover highlight, click-to-jump, auto-hides when content fits) wired across **all 8 viewers**: PDF/DOCX/ODT/PPTX Original, Markdown Rendered & Source, Structured Data Source & Tree, TXT/LOG, EPUB/FB2/HTML, Office Simple/RTF/ODP, Spreadsheets, and Images/CBZ Comics.
 - [ ] **Phase J — v1.0 Integration, Conversion & Stabilization**
-  - Local conversion pipeline + compatibility matrix (optional external LibreOffice), performance profiling, security audit, Linux packaging, Windows & macOS ports. (Android separate Kotlin + Compose prototype follows.)
+  - [ ] Merge `feat/phase-i-ebooks-html` (includes DeckCraft PPTX Original view + Phase I + scrollbars) into `main` after interactive GUI check.
+  - [ ] Local conversion pipeline & compatibility matrix (with optional external LibreOffice backend).
+  - [ ] Real-world document stress testing (10–20 third-party DOCX/ODT/PPTX/EPUB/PDF files).
+  - [ ] Performance profiling against startup/RAM targets (cold start, large PDF/EPUB/JSON/XLSX).
+  - [ ] Security audit of archive/XML/URI/temp-file paths and helper-process isolation review.
+  - [ ] Linux packaging, Windows build/validation, and macOS build/validation.
+  - [ ] Separate future Android prototype (Kotlin + Jetpack Compose reusing Rust core).
 
 ## Risk Register
 | ID | Risk | Mitigation |

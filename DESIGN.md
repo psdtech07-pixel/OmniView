@@ -67,7 +67,7 @@ Rules:
 
 - **Welcome / Library Start Screen (no tabs):** Hides contextual bar and status bar; centers the OmniView mark, `Open Document` primary button, drag-drop hint, and clickable **Pinned & Recent** sheet.
 - **Tabs:** Lifted `paper` pill with subtle bottom accent rule, unsaved dot (`•`), middle-click/button close, drag-and-drop reorder, duplicate/reopen closed, and atomic session restore.
-- **Sidebar (`apps/desktop/src/sidebar/mod.rs`):** Drag-resizable (`196–400px`), collapsible (`Ctrl+B`), contextual panel switcher (`SidebarSection`: `Contents`, `Library`, plus Phase D `Thumbnails`/`Bookmarks`/`Annotations`).
+- **Sidebar (`apps/desktop/src/panels/sidebar.rs`):** Drag-resizable (`196–400px`), collapsible (`Ctrl+B`), contextual panel switcher (`SidebarSection`: `Contents`, `Library`, plus `Thumbnails`/`Bookmarks`/`Annotations`).
 - **Popovers:** `⋯` overflow menu (Save As, Undo/Redo, Format, Copy, Properties, Fullscreen, Commands, Close Other Tabs), **Document Properties (`Ctrl+I`)**, and **Command Palette (`Ctrl+K`)**.
 
 ## 5. Format-Aware Layouts

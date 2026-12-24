@@ -7,7 +7,7 @@
 
 ```mermaid
 flowchart TD
-    UI["apps/desktop (GPUI Shell, Tabs, Sidebar, Palette, Views)"]
+    UI["apps/desktop (shell, workspace, panels, components, commands, themes, views)"]
     Editor["crates/document-editor (Buffer, Undo/Redo, Find/Replace, Dirty, Atomic Save)"]
     Reg["crates/document-registry (Lazy Factories, 4 KiB Magic Sniffing)"]
     Jobs["crates/document-jobs (Bounded Priority Pool, Cancel, Panic Containment)"]
@@ -17,7 +17,8 @@ flowchart TD
     Model["crates/document-model (Metadata, Capabilities, Outline, Search)"]
     Src["crates/document-source (Stream/Seek, Local, Memory, Future SAF)"]
     Plat["crates/platform (XDG / OS Dirs, Desktop Adapters)"]
-    Fmts["crates/formats/* (markdown, structured-data, pdf, ...)"]
+    Fmts["crates/formats/* (pdf, markdown, office, spreadsheet, ebook, structured-data, text, media)"]
+    Bridges["tools/* (wordcraft-bridge, deckcraft-bridge — isolated headless helpers)"]
 
     UI --> Editor
     UI --> Reg
@@ -26,6 +27,7 @@ flowchart TD
     UI --> Sess
     UI --> Plat
     UI --> Fmts
+    Fmts --> Bridges
     Reg --> Model
     Reg --> Src
     Reg --> Sec
@@ -42,65 +44,39 @@ flowchart TD
     Sec --> Core
 ```
 
-## 2. Current Workspace Crates
-- `apps/desktop` — GPUI shell, themes, command palette, tabs, sidebar, `SelectableText`, Markdown & structured-data views.
-- `crates/core` — typed `AppError`, monotonic IDs, path/secret redaction.
-- `crates/platform` — OS-standard config/data/cache directories.
-- `crates/document-session` — atomic session save/restore & SQLite recents/favorites (`open_seq` monotonic ordering).
-- `crates/document-source` — `DocumentSource` trait (`ReadSeek`, optional `local_path()` fast path).
-- `crates/document-model` — `OpenedDocument`, metadata, capabilities, outline, search traits.
-- `crates/document-security` — size caps, Zip Slip & decompression-bomb checks, URI blocking, contained relative asset resolution.
-- `crates/document-cache` — byte-bounded `LruByteCache` with `evict_matching` & `clear`.
-- `crates/document-jobs` — bounded priority `JobScheduler`, `CancellationToken`, panic containment.
-- `crates/document-registry` — lazy `FormatFactory` registry + bounded magic-byte sniffing.
-- `crates/document-editor` — *(Phase B)* reusable text buffer, selection, undo/redo, find/replace, dirty state, atomic save, external change detection, recovery snapshot.
-- `crates/formats/markdown` — pure-Rust GFM parser, AST, sanitizer, `syntect` highlighter, outline & search.
-- `crates/formats/structured-data` — *(Phase C)* JSON/YAML/TOML/XML validation, formatting, diagnostics, and tree inspection.
+## 2. Desktop Application Layout (`apps/desktop/src/`)
+- `main.rs` — GPUI app bootstrap, CLI arguments, initial window creation.
+- `shell/` — `mod.rs` (window shell, header, tabs bar, contextual toolbars, modals, status bar) and `home.rs` (quiet start screen with Pinned & Recent cards).
+- `workspace/` — `mod.rs` (non-rendering workspace state & session persistence) and `tabs.rs` (tab manager).
+- `panels/` — `sidebar.rs` (contextual resizable sidebar: Pages, Contents, Marks, Notes, Library).
+- `components/` — `mod.rs` (buttons, badges, tooltips, editor helpers), `scrollbar.rs` (unified 6 px scrollbar overlay), `selectable_text.rs`.
+- `commands/` — command palette actions and keybindings.
+- `themes/` — semantic light/dark design tokens.
+- `views/` — format-specific GPUI views (`pdf`, `markdown`, `office`, `spreadsheet`, `ebook`, `structured`, `text`, `media`).
 
-## 3. Document-Opening & Background Job Flow
+## 3. UI-Independent Workspace Crates (`crates/`)
+- `core` — typed `AppError`, monotonic IDs, path/secret redaction.
+- `platform` — OS-standard config/data/cache directories.
+- `document-source` — `DocumentSource` trait (`ReadSeek`, optional `local_path()` fast path).
+- `document-model` — `OpenedDocument`, metadata, capabilities, outline, search traits.
+- `document-security` — size caps, Zip Slip & decompression-bomb checks, URI blocking, contained relative asset resolution.
+- `document-cache` — byte-bounded `LruByteCache`.
+- `document-jobs` — bounded priority `JobScheduler`, `CancellationToken`, panic containment.
+- `document-registry` — lazy `FormatFactory` registry + bounded magic-byte sniffing.
+- `document-session` — atomic session save/restore & SQLite recents/favorites.
+- `document-editor` — reusable text buffer, selection, undo/redo, find/replace, dirty state, atomic save, external change detection, recovery snapshot.
+- `formats/pdf` — PDFium worker thread, layouts, selection, annotations, persistence.
+- `formats/markdown` — GFM parser (`pulldown-cmark`), AST, sanitizer, `syntect` highlighter.
+- `formats/office` — DOCX/ODT/RTF/PPTX/ODP Simple parser + `conversion.rs` orchestrating `wordcraft-bridge` and `deckcraft-bridge`.
+- `formats/spreadsheet` — CSV/TSV/XLSX/ODS reader & CSV export.
+- `formats/ebook` — pure-Rust EPUB 2/3, FB2, and offline HTML reader.
+- `formats/structured-data` — JSON/YAML/TOML/XML validation, formatting, diagnostics, tree model.
+- `formats/text` — encoding detection & bounded chunked TXT/LOG reader.
+- `formats/media` — pixel-bomb-guarded image decoder & safe CBZ comic archive reader.
 
-```mermaid
-sequenceDiagram
-    participant UI as "apps/desktop"
-    participant Reg as "document-registry"
-    participant Jobs as "document-jobs"
-    participant Fmt as "crates/formats/*"
-    UI->>Reg: resolve(DocumentSource)
-    UI->>Jobs: submit(priority, generation, CancellationToken)
-    Jobs->>Fmt: open(source, password, cancel)
-    Fmt-->>UI: Prepared (Send) state / Typed Error / Cancelled
-    UI->>UI: Mount view + store session atomically
-```
-
-```mermaid
-stateDiagram-v2
-    [*] --> Queued
-    Queued --> Cancelled: Token cancelled
-    Queued --> Running: Worker free
-    Running --> Completed: Ok
-    Running --> Failed: Err / panic contained
-    Running --> Cancelled: Cancelled mid-work
-    Completed --> [*]
-    Failed --> [*]
-    Cancelled --> [*]
-```
-
-## 4. Platform File Access & Conversion Pipelines
-
-```mermaid
-flowchart TD
-    Core["Core & Formats (DocumentSource)"] --> Local["LocalFileSource (Linux/Win/macOS)"]
-    Core --> Mem["MemorySource (Tests/Buffers)"]
-    Core --> FutureSAF["Future Android SAF (Phase 10, Kotlin+Compose)"]
-```
-
-```mermaid
-flowchart LR
-    Src["Source (Read-only)"] --> Cap["Capability Check"] --> Warn["Loss Warning"] --> Tmp["Private Temp Dir"] --> Job["Cancellable Job"] --> Val["Validate Output"] --> Dst["Save As / Export (Never Overwrite Default)"]
-```
-
-## 5. Rendering Notes
+## 4. Document-Opening & Rendering Notes
 - **No default embedded WebView.**
-- Markdown & text/structured views use GPUI's native `WrappedLine` + `TextRun` via `SelectableText` (char-level drag selection, double-click word, triple-click block, clickable links, inline styling).
-- PDF will render bitmaps/tiles via PDFium on a dedicated worker thread into `LruByteCache`, uploaded to GPUI `PageCanvas`.
-- Spreadsheets will use virtualized visible-window grids (never one widget per cell).
+- Expensive parsing, rendering, and helper conversion run off the UI thread.
+- `office/src/conversion.rs` keeps WordCraft (`DOCX`/`ODT`) and DeckCraft (`PPTX`) out-of-process with atomic PDF caching (128 MiB / 64 files) displayed inside OmniView's PDFium viewer.
+- Markdown, ebook, and text/structured views use GPUI-native layout and virtualized lists (`uniform_list` / `ListState`).
+- Future Android support will use a separate Kotlin + Jetpack Compose UI over the reusable Rust core (`DocumentSource` stays path-agnostic).

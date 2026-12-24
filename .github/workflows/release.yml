@@ -1,0 +1,87 @@
+name: Release
+
+# Builds Linux x86_64 release artifacts for tagged releases (or manual dispatch).
+# Windows and macOS release jobs will be added once those platform builds are verified.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  PDFIUM_BUILD: "8218"
+  PDFIUM_LINUX_SHA256: "b65f72ac27330bd778f737aa7f2db92d1749c67cda8e19a179d1328464e98aaa"
+
+jobs:
+  linux-x86_64:
+    name: Package Linux x86_64
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Linux desktop dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            build-essential pkg-config \
+            libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
+            libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
+            libfontconfig1-dev libfreetype-dev libasound2-dev \
+            libvulkan-dev libsqlite3-dev
+
+      - uses: dtolnay/rust-toolchain@1.100.1
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Fetch and verify PDFium
+        run: |
+          set -euo pipefail
+          mkdir -p vendor/pdfium
+          curl -fsSL \
+            "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F${PDFIUM_BUILD}/pdfium-linux-x64.tgz" \
+            -o /tmp/pdfium-linux-x64.tgz
+          tar -xzf /tmp/pdfium-linux-x64.tgz -C vendor/pdfium
+          rm -f /tmp/pdfium-linux-x64.tgz
+          echo "${PDFIUM_LINUX_SHA256}  vendor/pdfium/lib/libpdfium.so" | sha256sum -c -
+
+      - name: Build OmniView release binary
+        run: cargo build --release --bin omniview --locked
+
+      - name: Build isolated helper bridges
+        run: |
+          cargo build --release --locked --manifest-path tools/wordcraft-bridge/Cargo.toml
+          cargo build --release --locked --manifest-path tools/deckcraft-bridge/Cargo.toml
+
+      - name: Stage tarball and checksums
+        run: |
+          set -euo pipefail
+          VERSION="${GITHUB_REF_NAME:-dev}"
+          PKG="omniview-${VERSION}-linux-x86_64"
+          mkdir -p "dist/${PKG}/licenses"
+          cp target/release/omniview "dist/${PKG}/"
+          cp vendor/pdfium/lib/libpdfium.so "dist/${PKG}/"
+          cp vendor/pdfium/LICENSE "dist/${PKG}/licenses/PDFIUM-LICENSE"
+          cp tools/wordcraft-bridge/target/release/wordcraft-bridge "dist/${PKG}/"
+          cp tools/deckcraft-bridge/target/release/deckcraft-bridge "dist/${PKG}/"
+          cp README.md "dist/${PKG}/"
+          tar -C dist -czf "dist/${PKG}.tar.gz" "${PKG}"
+          (cd dist && sha256sum "${PKG}.tar.gz" > SHA256SUMS)
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omniview-linux-x86_64
+          path: |
+            dist/*.tar.gz
+            dist/SHA256SUMS
+
+      - name: Publish GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/*.tar.gz
+            dist/SHA256SUMS

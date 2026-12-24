@@ -1,0 +1,61 @@
+name: Bug report
+description: Report a crash, rendering issue, or unexpected behavior in OmniView.
+title: "[Bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for helping improve OmniView!
+        **Privacy note:** Do not attach private or sensitive documents. Please use a minimal synthetic sample if possible.
+  - type: textarea
+    id: summary
+    attributes:
+      label: What happened?
+      description: Clear description of the bug and what you expected instead.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      placeholder: |
+        1. Launch OmniView (`./start.sh`)
+        2. Open a ... file
+        3. Click ...
+    validations:
+      required: true
+  - type: dropdown
+    id: format
+    attributes:
+      label: Document format
+      options:
+        - PDF
+        - DOCX / ODT / RTF
+        - PPTX / ODP
+        - XLSX / ODS / CSV / TSV
+        - EPUB / FB2 / HTML
+        - Markdown
+        - JSON / YAML / TOML / XML
+        - TXT / LOG
+        - Image / CBZ
+        - Workspace / UI shell
+        - Other
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment
+      placeholder: |
+        - OS / distro & display server (e.g., Linux Wayland / X11)
+        - OmniView commit or version
+        - Rust version (`rustc --version`)
+        - PDFium present? (yes/no)
+        - Helper bridges built? (wordcraft-bridge / deckcraft-bridge / none)
+    validations:
+      required: true
+  - type: textarea
+    id: logs
+    attributes:
+      label: Relevant logs or error output
+      description: Redact private file paths or document contents before pasting.
+      render: shell
