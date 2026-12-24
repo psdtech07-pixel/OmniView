@@ -25,6 +25,13 @@ pub trait FormatFactory: Send + Sync {
         0
     }
 
+    /// Returns `true` if `header` bytes alone unambiguously identify this format.
+    ///
+    /// Used before extension fallback so valid magic bytes win over wrong or missing extensions.
+    fn matches_magic(&self, _header: &[u8]) -> bool {
+        false
+    }
+
     /// Returns `true` if this factory can handle the given header bytes and extension hint.
     fn matches(&self, header: &[u8], extension_hint: Option<&str>) -> bool;
 
@@ -81,9 +88,16 @@ impl FormatRegistry {
         let header = read_header(source)?;
         let ext = source.extension_hint();
 
+        // Prefer authoritative content signatures over filename extensions so renamed or
+        // extensionless files still route to the correct engine.
         self.factories
             .iter()
-            .find(|factory| factory.matches(&header, ext))
+            .find(|factory| factory.matches_magic(&header))
+            .or_else(|| {
+                self.factories
+                    .iter()
+                    .find(|factory| factory.matches(&header, ext))
+            })
             .cloned()
             .ok_or_else(|| {
                 AppError::new(

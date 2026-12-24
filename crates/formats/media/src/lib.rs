@@ -184,6 +184,19 @@ fn image_format_label(fmt: ImageFormat) -> &'static str {
     }
 }
 
+/// Returns `true` if `header` begins with a supported raster image signature
+/// (PNG, JPEG, GIF, WebP, BMP, or TIFF).
+pub fn is_image_magic(header: &[u8]) -> bool {
+    header.starts_with(b"\x89PNG\r\n\x1a\n")
+        || header.starts_with(&[0xFF, 0xD8, 0xFF])
+        || header.starts_with(b"GIF87a")
+        || header.starts_with(b"GIF89a")
+        || (header.len() >= 12 && &header[0..4] == b"RIFF" && &header[8..12] == b"WEBP")
+        || header.starts_with(b"BM")
+        || header.starts_with(b"II*\0")
+        || header.starts_with(b"MM\0*")
+}
+
 /// Returns `true` if the extension hint matches a natively supported raster image format.
 pub fn is_supported_image_extension(ext: Option<&str>) -> bool {
     matches!(
@@ -408,18 +421,15 @@ impl FormatFactory for ImageFormatFactory {
     }
 
     fn priority(&self) -> i32 {
-        40
+        60
+    }
+
+    fn matches_magic(&self, header: &[u8]) -> bool {
+        is_image_magic(header)
     }
 
     fn matches(&self, header: &[u8], extension_hint: Option<&str>) -> bool {
-        if is_supported_image_extension(extension_hint) {
-            return true;
-        }
-        header.starts_with(b"\x89PNG\r\n\x1a\n")
-            || header.starts_with(&[0xFF, 0xD8, 0xFF])
-            || header.starts_with(b"GIF87a")
-            || header.starts_with(b"GIF89a")
-            || (header.len() >= 12 && &header[0..4] == b"RIFF" && &header[8..12] == b"WEBP")
+        is_image_magic(header) || is_supported_image_extension(extension_hint)
     }
 
     fn open(
@@ -457,6 +467,10 @@ impl FormatFactory for ComicFormatFactory {
 
     fn priority(&self) -> i32 {
         50
+    }
+
+    fn matches_magic(&self, header: &[u8]) -> bool {
+        is_rar_magic(header)
     }
 
     fn matches(&self, header: &[u8], extension_hint: Option<&str>) -> bool {

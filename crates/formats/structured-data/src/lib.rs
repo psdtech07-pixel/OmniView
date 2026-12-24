@@ -83,13 +83,6 @@ pub struct StructuredDocument {
 
 impl StructuredDocument {
     pub fn from_source(source: &dyn DocumentSource) -> Result<Self> {
-        let kind = StructuredKind::from_extension(source.extension_hint()).ok_or_else(|| {
-            AppError::new(
-                ErrorCategory::UnsupportedFormat,
-                "open_structured",
-                "expected a JSON, YAML, TOML, or XML file",
-            )
-        })?;
         let mut raw_source = String::new();
         source
             .open_read()?
@@ -101,6 +94,15 @@ impl StructuredDocument {
                     "file is not valid UTF-8 text",
                 )
                 .with_source(err)
+            })?;
+        let kind = sniff_structured_kind(raw_source.as_bytes())
+            .or_else(|| StructuredKind::from_extension(source.extension_hint()))
+            .ok_or_else(|| {
+                AppError::new(
+                    ErrorCategory::UnsupportedFormat,
+                    "open_structured",
+                    "expected a JSON, YAML, TOML, or XML file",
+                )
             })?;
 
         Ok(Self::parse(
@@ -608,6 +610,20 @@ fn yaml_key_string(val: &Yaml) -> String {
 #[derive(Debug, Default)]
 pub struct StructuredFormatFactory;
 
+fn sniff_structured_kind(header: &[u8]) -> Option<StructuredKind> {
+    let trimmed = header.strip_prefix(&[0xEF, 0xBB, 0xBF]).unwrap_or(header);
+    let start = trimmed
+        .iter()
+        .position(|b| !b.is_ascii_whitespace())
+        .unwrap_or(trimmed.len());
+    let sample = &trimmed[start..];
+    if sample.starts_with(b"<?xml") {
+        Some(StructuredKind::Xml)
+    } else {
+        None
+    }
+}
+
 impl FormatFactory for StructuredFormatFactory {
     fn id(&self) -> FormatId {
         "structured-data"
@@ -621,8 +637,13 @@ impl FormatFactory for StructuredFormatFactory {
         15
     }
 
-    fn matches(&self, _header: &[u8], extension_hint: Option<&str>) -> bool {
-        StructuredKind::from_extension(extension_hint).is_some()
+    fn matches_magic(&self, header: &[u8]) -> bool {
+        sniff_structured_kind(header).is_some()
+    }
+
+    fn matches(&self, header: &[u8], extension_hint: Option<&str>) -> bool {
+        sniff_structured_kind(header).is_some()
+            || StructuredKind::from_extension(extension_hint).is_some()
     }
 
     fn open(

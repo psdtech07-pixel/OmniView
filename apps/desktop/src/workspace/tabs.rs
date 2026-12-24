@@ -245,27 +245,9 @@ impl TabManager {
     }
 }
 
-/// Maps common file extensions to concise format labels (hint only; magic sniffing arrives in Phase 3).
+/// Maps common file extensions to concise format labels using the centralized icon taxonomy.
 pub fn classify_extension(path: &Path) -> &'static str {
-    let ext = path
-        .extension()
-        .and_then(|e| e.to_str())
-        .map(|e| e.to_ascii_lowercase());
-    match ext.as_deref() {
-        Some("pdf") => "PDF",
-        Some("md" | "markdown" | "mdx") => "MD",
-        Some("docx" | "doc" | "odt" | "rtf") => "DOC",
-        Some("xlsx" | "xls" | "ods" | "csv" | "tsv") => "SHEET",
-        Some("pptx" | "ppt" | "odp") => "SLIDE",
-        Some("epub" | "fb2") => "EBOOK",
-        Some("png" | "jpg" | "jpeg" | "webp" | "gif" | "tiff" | "bmp" | "svg") => "IMG",
-        Some("json" | "xml" | "yaml" | "yml" | "toml" | "xhtml") => "DATA",
-        Some("html" | "htm") => "HTML",
-        Some("cbz" | "cbr") => "COMIC",
-        Some("log" | "out" | "syslog") => "LOG",
-        Some("txt" | "text" | "cfg" | "conf" | "ini" | "env") => "TXT",
-        _ => "FILE",
-    }
+    crate::components::file_icons::FileTypeKind::from_path(path).category_label()
 }
 
 #[cfg(test)]

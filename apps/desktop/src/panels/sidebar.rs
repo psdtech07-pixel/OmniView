@@ -430,6 +430,9 @@ fn render_library_view(
                                                     .bg(tokens.warning),
                                             )
                                         })
+                                        .child(crate::components::file_icons::file_icon_for_path(
+                                            &tab.path, 16.0,
+                                        ))
                                         .child(
                                             div()
                                                 .min_w(px(0.))
@@ -475,6 +478,7 @@ fn render_library_view(
                             let fav_path: PathBuf = entry.path.clone();
                             history_row(
                                 ("fav", idx),
+                                &entry.path,
                                 entry.display_name.clone(),
                                 entry.exists,
                                 true,
@@ -518,6 +522,7 @@ fn render_library_view(
                             let fav_path: PathBuf = entry.path.clone();
                             history_row(
                                 ("recent", idx),
+                                &entry.path,
                                 entry.display_name.clone(),
                                 entry.exists,
                                 entry.is_favorite,
@@ -1206,6 +1211,7 @@ fn section_label(text: &'static str, tokens: ThemeTokens) -> impl IntoElement {
 #[allow(clippy::too_many_arguments)]
 fn history_row(
     id: (&'static str, usize),
+    path: &std::path::Path,
     label: String,
     exists: bool,
     is_favorite: bool,
@@ -1226,13 +1232,16 @@ fn history_row(
         .flex()
         .items_center()
         .justify_between()
-        .gap_1()
+        .gap_1p5()
         .px_2()
         .py_1()
         .rounded(px(6.))
         .cursor_pointer()
         .hover(|s| s.bg(tokens.surface_raised))
         .on_click(on_open)
+        .child(crate::components::file_icons::file_icon_for_path(
+            path, 16.0,
+        ))
         .child(
             div()
                 .min_w(px(0.))

@@ -174,13 +174,6 @@ pub struct SpreadsheetDocument {
 
 impl SpreadsheetDocument {
     pub fn from_source(source: &dyn DocumentSource, limits: &SecurityLimits) -> Result<Self> {
-        let kind = SpreadsheetKind::from_extension(source.extension_hint()).ok_or_else(|| {
-            AppError::new(
-                ErrorCategory::UnsupportedFormat,
-                "open_spreadsheet",
-                "unsupported spreadsheet extension",
-            )
-        })?;
         if let Some(len) = source.byte_len() {
             check_document_size(limits, len)?;
         }
@@ -198,6 +191,15 @@ impl SpreadsheetDocument {
                 )
             })?;
         check_document_size(limits, buf.len() as u64)?;
+        let kind = sniff_spreadsheet_kind(&buf)
+            .or_else(|| SpreadsheetKind::from_extension(source.extension_hint()))
+            .ok_or_else(|| {
+                AppError::new(
+                    ErrorCategory::UnsupportedFormat,
+                    "open_spreadsheet",
+                    "unsupported spreadsheet extension",
+                )
+            })?;
 
         let sheets = match kind {
             SpreadsheetKind::Csv => {
@@ -907,6 +909,29 @@ fn local_name(full: &str) -> &str {
 #[derive(Debug, Default)]
 pub struct SpreadsheetFormatFactory;
 
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
+}
+
+/// Detects ODS or XLSX from ZIP header markers.
+pub fn sniff_spreadsheet_kind(header: &[u8]) -> Option<SpreadsheetKind> {
+    if !header.starts_with(b"PK\x03\x04") {
+        return None;
+    }
+    if header.len() >= 76
+        && header[30..].starts_with(b"mimetypeapplication/vnd.oasis.opendocument.spreadsheet")
+    {
+        return Some(SpreadsheetKind::Ods);
+    }
+    let prefix = &header[..header.len().min(4096)];
+    if contains_bytes(prefix, b"xl/workbook.xml") || contains_bytes(prefix, b"xl/") {
+        return Some(SpreadsheetKind::Xlsx);
+    }
+    None
+}
+
 impl FormatFactory for SpreadsheetFormatFactory {
     fn id(&self) -> FormatId {
         "spreadsheet"
@@ -920,8 +945,13 @@ impl FormatFactory for SpreadsheetFormatFactory {
         35
     }
 
-    fn matches(&self, _header: &[u8], extension_hint: Option<&str>) -> bool {
-        SpreadsheetKind::from_extension(extension_hint).is_some()
+    fn matches_magic(&self, header: &[u8]) -> bool {
+        sniff_spreadsheet_kind(header).is_some()
+    }
+
+    fn matches(&self, header: &[u8], extension_hint: Option<&str>) -> bool {
+        sniff_spreadsheet_kind(header).is_some()
+            || SpreadsheetKind::from_extension(extension_hint).is_some()
     }
 
     fn open(

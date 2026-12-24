@@ -4,6 +4,7 @@ description = "Bounded priority background worker pool with cancellation and pan
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

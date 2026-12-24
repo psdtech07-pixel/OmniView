@@ -1,0 +1,7 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128" role="img" aria-label="OmniView monochrome">
+  <path d="M36 22 C36 16.5 40.5 12 46 12 H74 L100 38 V106 C100 111.5 95.5 116 90 116 H46 C40.5 116 36 111.5 36 106 Z" fill="none" stroke="currentColor" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M74 12 V38 H100" fill="none" stroke="currentColor" stroke-width="8" stroke-linejoin="round"/>
+  <path d="M48 70 C56 56 80 56 88 70 C80 84 56 84 48 70 Z" fill="none" stroke="currentColor" stroke-width="7" stroke-linejoin="round"/>
+  <circle cx="68" cy="70" r="8" fill="currentColor"/>
+  <path d="M18 88 C42 102 92 90 112 56" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/>
+</svg>

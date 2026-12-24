@@ -121,6 +121,8 @@ impl OmniViewShell {
     }
 
     pub fn open_paths(&mut self, paths: &[PathBuf], cx: &mut Context<Self>) {
+        self.state.home_open = false;
+        self.state.home_context_menu_path = None;
         let opened = self.state.open_paths(paths);
         for (tab_id, path) in opened {
             if !self.state.contents.contains_key(&tab_id) {
@@ -567,6 +569,8 @@ impl OmniViewShell {
 
     pub fn select_tab(&mut self, index: usize, cx: &mut Context<Self>) {
         if self.state.tabs.select_index(index) {
+            self.state.home_open = false;
+            self.state.home_context_menu_path = None;
             self.state.persist_session();
             cx.notify();
         }
@@ -1716,24 +1720,43 @@ impl OmniViewShell {
                     .flex_1()
                     .min_w(px(0.))
                     .gap_1p5()
-                    .child(icon_button(
-                        "toggle-sidebar",
-                        "◧",
-                        "Toggle Sidebar (Ctrl+B)",
-                        tokens,
-                        self.state.sidebar_open,
-                        cx.listener(|this, _ev, _w, cx| this.toggle_sidebar(cx)),
-                    ))
+                    .when(!self.state.showing_home(), |this| {
+                        this.child(icon_button(
+                            "toggle-sidebar",
+                            "◧",
+                            "Toggle Sidebar (Ctrl+B)",
+                            tokens,
+                            self.state.sidebar_open,
+                            cx.listener(|this, _ev, _w, cx| this.toggle_sidebar(cx)),
+                        ))
+                    })
                     .child(
                         div()
+                            .id("header-home-btn")
                             .flex()
                             .flex_none()
                             .items_center()
                             .gap_2()
-                            .pl_1()
-                            .pr_2()
-                            .child(omniview_mark(tokens, 18.0))
-                            .when(self.state.tabs.tabs().is_empty(), |this| {
+                            .px_1p5()
+                            .py_1()
+                            .rounded(px(6.))
+                            .cursor_pointer()
+                            .bg(if self.state.showing_home() {
+                                tokens.accent_soft
+                            } else {
+                                gpui::rgba(0x00000000)
+                            })
+                            .hover(|s| s.bg(tokens.surface_raised))
+                            .tooltip(move |_w, cx| {
+                                crate::components::text_tooltip("Home", tokens, cx)
+                            })
+                            .on_click(cx.listener(|this, _ev, _w, cx| {
+                                this.state.home_open = true;
+                                this.state.home_context_menu_path = None;
+                                cx.notify();
+                            }))
+                            .child(omniview_mark(tokens, 20.0))
+                            .when(self.state.showing_home(), |this| {
                                 this.child(
                                     div()
                                         .text_sm()
@@ -1856,6 +1879,9 @@ impl OmniViewShell {
                                                     .bg(tokens.warning),
                                             )
                                         })
+                                        .child(crate::components::file_icons::file_icon_for_path(
+                                            &tab.path, 16.0,
+                                        ))
                                         .child(
                                             div()
                                                 .min_w(px(0.))
@@ -6517,6 +6543,10 @@ impl gpui::Render for OmniViewShell {
                     cx.notify();
                     return;
                 }
+                if crate::components::scrollbar::handle_drag_move(ev) {
+                    cx.notify();
+                    return;
+                }
                 handle_pdf_mouse_move(this, ev, cx);
             }))
             .on_mouse_up(
@@ -6524,6 +6554,10 @@ impl gpui::Render for OmniViewShell {
                 cx.listener(|this, ev: &MouseUpEvent, _w, cx| {
                     if this.state.resizing_sidebar {
                         this.state.resizing_sidebar = false;
+                        cx.notify();
+                        return;
+                    }
+                    if crate::components::scrollbar::end_drag() {
                         cx.notify();
                         return;
                     }
@@ -6614,8 +6648,12 @@ impl gpui::Render for OmniViewShell {
             }))
             .overflow_hidden()
             .child(self.render_tab_bar(tokens, cx))
-            .child(self.render_context_toolbar(tokens, cx))
-            .child(
+            .when(!self.state.showing_home(), |this| {
+                this.child(self.render_context_toolbar(tokens, cx))
+            })
+            .child(if self.state.showing_home() {
+                home::render_home_screen(self, &self.welcome_scroll, tokens, cx)
+            } else {
                 div()
                     .flex()
                     .flex_1()
@@ -6625,9 +6663,12 @@ impl gpui::Render for OmniViewShell {
                     .when(self.state.sidebar_open, |this| {
                         this.child(render_sidebar(self, tokens, cx))
                     })
-                    .child(self.render_canvas(tokens, cx)),
-            )
-            .child(self.render_status_bar(tokens))
+                    .child(self.render_canvas(tokens, cx))
+                    .into_any_element()
+            })
+            .when(!self.state.showing_home(), |this| {
+                this.child(self.render_status_bar(tokens))
+            })
             .when(self.state.more_menu_open, |this| {
                 this.child(self.render_more_menu(tokens, cx))
             })

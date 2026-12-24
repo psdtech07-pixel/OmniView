@@ -4,6 +4,7 @@ description = "UI-independent core types, errors, identifiers, and privacy-safe 
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
+license.workspace = true
 publish.workspace = true
 
 [dependencies]

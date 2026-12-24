@@ -268,6 +268,21 @@ impl HistoryStore {
         Ok(())
     }
 
+    /// Clears all non-pinned recent history entries while preserving pinned favorites.
+    pub fn clear_recents(&self) -> Result<()> {
+        self.conn
+            .execute("DELETE FROM history WHERE is_favorite = 0", [])
+            .map_err(|err| {
+                AppError::new(
+                    ErrorCategory::Io,
+                    "clear_recents",
+                    "failed to clear recent history",
+                )
+                .with_source(err)
+            })?;
+        Ok(())
+    }
+
     /// Returns up to `limit` most recently opened documents.
     pub fn list_recent(&self, limit: usize) -> Result<Vec<HistoryEntry>> {
         self.query_entries(

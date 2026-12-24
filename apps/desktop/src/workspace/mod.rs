@@ -153,6 +153,8 @@ pub struct WorkspaceState {
     pub more_menu_open: bool,
     pub info_open: bool,
     pub search_open: bool,
+    pub home_open: bool,
+    pub home_context_menu_path: Option<PathBuf>,
     pub status_notice: Option<String>,
     pub error_banner: Option<String>,
     pub load_generation: u64,
@@ -224,6 +226,7 @@ impl WorkspaceState {
         registry.register(Arc::new(OfficeFormatFactory));
         registry.register(Arc::new(EbookFormatFactory));
 
+        let initial_home_open = cli_paths.is_empty() && tabs.tabs().is_empty();
         let mut state = Self {
             tabs,
             contents: HashMap::new(),
@@ -247,6 +250,8 @@ impl WorkspaceState {
             more_menu_open: false,
             info_open: false,
             search_open: false,
+            home_open: initial_home_open,
+            home_context_menu_path: None,
             status_notice: None,
             error_banner,
             load_generation: 0,
@@ -259,6 +264,18 @@ impl WorkspaceState {
         }
 
         state
+    }
+
+    pub fn showing_home(&self) -> bool {
+        self.home_open || self.tabs.tabs().is_empty()
+    }
+
+    pub fn clear_recent_history(&mut self) {
+        if let Err(err) = self.history.clear_recents() {
+            tracing::warn!(category = %err.category(), "{}", err.message());
+        }
+        self.home_context_menu_path = None;
+        self.refresh_history();
     }
 
     pub fn active_tab(&self) -> Option<&WorkspaceTab> {
@@ -538,6 +555,13 @@ impl WorkspaceState {
             self.error_banner = Some(err.message().to_owned());
             return;
         }
+        if self
+            .home_context_menu_path
+            .as_deref()
+            .is_some_and(|p| p == path)
+        {
+            self.home_context_menu_path = None;
+        }
         self.refresh_history();
     }
 
@@ -593,5 +617,137 @@ impl WorkspaceState {
         }
         let next = (self.palette_selected as isize + delta).rem_euclid(len as isize);
         self.palette_selected = next as usize;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use omniview_document_source::MemorySource;
+
+    fn full_registry() -> FormatRegistry {
+        let mut registry = FormatRegistry::new(SecurityLimits::default());
+        registry.register(Arc::new(PdfFormatFactory));
+        registry.register(Arc::new(MarkdownFormatFactory));
+        registry.register(Arc::new(StructuredFormatFactory));
+        registry.register(Arc::new(TextFormatFactory));
+        registry.register(Arc::new(ImageFormatFactory));
+        registry.register(Arc::new(ComicFormatFactory));
+        registry.register(Arc::new(SpreadsheetFormatFactory));
+        registry.register(Arc::new(OfficeFormatFactory));
+        registry.register(Arc::new(EbookFormatFactory));
+        registry
+    }
+
+    #[test]
+    fn resolves_all_formats_by_magic_and_case_insensitive_extension() {
+        let registry = full_registry();
+        let resolve = |name: &str, bytes: &[u8]| {
+            let src = MemorySource::new(name, bytes.to_vec());
+            registry.resolve(&src).ok().map(|f| f.id())
+        };
+
+        // Case-insensitive extensions
+        assert_eq!(resolve("A.PDF", b"placeholder"), Some("pdf"));
+        assert_eq!(resolve("NOTES.MD", b"# Hi"), Some("markdown"));
+        assert_eq!(resolve("BOOK.DocX", b"zip"), Some("office"));
+        assert_eq!(resolve("DECK.PptX", b"zip"), Some("office"));
+        assert_eq!(resolve("SLIDE.ODP", b"zip"), Some("office"));
+        assert_eq!(resolve("SHEET.XlsX", b"zip"), Some("spreadsheet"));
+        assert_eq!(resolve("DATA.CSV", b"a,b\n1,2"), Some("spreadsheet"));
+        assert_eq!(resolve("DATA.TSV", b"a\tb\n1\t2"), Some("spreadsheet"));
+        assert_eq!(resolve("BOOK.EPUB", b"zip"), Some("ebook"));
+        assert_eq!(resolve("READ.FB2", b"<FictionBook/>"), Some("ebook"));
+        assert_eq!(resolve("PAGE.HTM", b"<p>hi</p>"), Some("ebook"));
+        assert_eq!(resolve("CFG.TOML", b"a = 1"), Some("structured-data"));
+        assert_eq!(resolve("CFG.YAML", b"a: 1"), Some("structured-data"));
+        assert_eq!(resolve("CFG.JSON", b"{}"), Some("structured-data"));
+        assert_eq!(resolve("LOG.LOG", b"INFO ok"), Some("text"));
+        assert_eq!(resolve("NOTE.TXT", b"hello"), Some("text"));
+        assert_eq!(resolve("SCAN.TIF", b"bytes"), Some("image"));
+        assert_eq!(resolve("SCAN.WEBP", b"bytes"), Some("image"));
+        assert_eq!(resolve("ISSUE.CBZ", b"zip"), Some("comic"));
+
+        // Magic bytes beat wrong or missing extensions
+        assert_eq!(
+            resolve("renamed.pdf", b"\x89PNG\r\n\x1a\nxxxx"),
+            Some("image")
+        );
+        assert_eq!(resolve("renamed.txt", b"%PDF-1.7\n"), Some("pdf"));
+        assert_eq!(resolve("extensionless", b"{\\rtf1\\ansi}"), Some("office"));
+        assert_eq!(resolve("scan_no_ext", b"BM\x00\x00\x00\x00"), Some("image"));
+        assert_eq!(
+            resolve("tiff_no_ext", b"II*\0\x08\x00\x00\x00"),
+            Some("image")
+        );
+        assert_eq!(
+            resolve("page.txt", b"<!DOCTYPE html><html></html>"),
+            Some("ebook")
+        );
+        assert_eq!(
+            resolve("book.xml", b"<?xml version=\"1.0\"?><FictionBook>"),
+            Some("ebook")
+        );
+        assert_eq!(
+            resolve("data.txt", b"\xef\xbb\xbf<?xml version=\"1.0\"?><root/>"),
+            Some("structured-data")
+        );
+
+        // Uncompressed ZIP mimetype headers detected even without extension
+        let mut epub = vec![0u8; 30];
+        epub[..4].copy_from_slice(b"PK\x03\x04");
+        epub.extend_from_slice(b"mimetypeapplication/epub+zip");
+        assert_eq!(resolve("renamed.zip", &epub), Some("ebook"));
+
+        let mut odt = vec![0u8; 30];
+        odt[..4].copy_from_slice(b"PK\x03\x04");
+        odt.extend_from_slice(b"mimetypeapplication/vnd.oasis.opendocument.text");
+        assert_eq!(resolve("no_ext", &odt), Some("office"));
+
+        let mut ods = vec![0u8; 30];
+        ods[..4].copy_from_slice(b"PK\x03\x04");
+        ods.extend_from_slice(b"mimetypeapplication/vnd.oasis.opendocument.spreadsheet");
+        assert_eq!(resolve("no_ext", &ods), Some("spreadsheet"));
+
+        let mut odp = vec![0u8; 30];
+        odp[..4].copy_from_slice(b"PK\x03\x04");
+        odp.extend_from_slice(b"mimetypeapplication/vnd.oasis.opendocument.presentation");
+        assert_eq!(resolve("no_ext", &odp), Some("office"));
+
+        // Unknown / empty files return None (UnsupportedFormat), never panic
+        assert_eq!(resolve("mystery.bin", b""), None);
+        assert_eq!(resolve("unknown.xyz", b"\x01\x02\x03\x04"), None);
+    }
+
+    #[test]
+    fn rejects_cbr_and_malformed_inputs_without_panicking() {
+        let registry = full_registry();
+        let cancel = CancellationToken::new();
+
+        let rar = Arc::new(MemorySource::new(
+            "issue.cbr",
+            b"Rar!\x1a\x07\x01\x00fake".to_vec(),
+        ));
+        let err = registry
+            .open(rar, None, &cancel)
+            .err()
+            .expect("cbr must fail honestly");
+        assert_eq!(
+            err.category(),
+            omniview_core::ErrorCategory::UnsupportedFormat
+        );
+
+        let empty_zip = Arc::new(MemorySource::new("bad.docx", b"not-a-zip".to_vec()));
+        assert!(registry.open(empty_zip, None, &cancel).is_err());
+
+        let unknown = Arc::new(MemorySource::new("foo.unknown", b"\x00\x01\x02".to_vec()));
+        let err = registry
+            .open(unknown, None, &cancel)
+            .err()
+            .expect("unknown must return error");
+        assert_eq!(
+            err.category(),
+            omniview_core::ErrorCategory::UnsupportedFormat
+        );
     }
 }

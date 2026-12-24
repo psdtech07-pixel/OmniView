@@ -173,9 +173,11 @@ impl EbookDocument {
         let mut reader = source.open_read()?;
         let mut bytes =
             Vec::with_capacity(source.byte_len().unwrap_or(0).min(16 * 1024 * 1024) as usize);
-        std::io::Read::read_to_end(&mut reader, &mut bytes).map_err(|e| {
-            AppError::new(ErrorCategory::Io, "read_ebook", format!("read failed: {e}"))
-        })?;
+        std::io::Read::read_to_end(
+            &mut std::io::Read::take(&mut reader, limits.max_document_bytes.saturating_add(1)),
+            &mut bytes,
+        )
+        .map_err(|e| AppError::new(ErrorCategory::Io, "read_ebook", format!("read failed: {e}")))?;
         check_document_size(limits, bytes.len() as u64)?;
 
         let ext = source.extension_hint();
@@ -285,6 +287,10 @@ impl FormatFactory for EbookFormatFactory {
         38
     }
 
+    fn matches_magic(&self, header: &[u8]) -> bool {
+        sniff_magic_kind(header).is_some()
+    }
+
     fn matches(&self, header: &[u8], extension_hint: Option<&str>) -> bool {
         sniff_kind(header, extension_hint).is_some()
     }
@@ -310,9 +316,12 @@ impl FormatFactory for EbookFormatFactory {
     }
 }
 
-fn sniff_kind(header: &[u8], ext: Option<&str>) -> Option<EbookKind> {
-    if let Some(kind) = EbookKind::from_extension(ext) {
-        return Some(kind);
+fn sniff_magic_kind(header: &[u8]) -> Option<EbookKind> {
+    if header.starts_with(b"PK\x03\x04")
+        && header.len() >= 58
+        && header[30..].starts_with(b"mimetypeapplication/epub+zip")
+    {
+        return Some(EbookKind::Epub);
     }
     let trim_start = header
         .iter()
@@ -327,6 +336,10 @@ fn sniff_kind(header: &[u8], ext: Option<&str>) -> Option<EbookKind> {
     } else {
         None
     }
+}
+
+fn sniff_kind(header: &[u8], ext: Option<&str>) -> Option<EbookKind> {
+    sniff_magic_kind(header).or_else(|| EbookKind::from_extension(ext))
 }
 
 // ---------------------------------------------------------------------------

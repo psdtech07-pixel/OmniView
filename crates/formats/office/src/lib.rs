@@ -224,13 +224,6 @@ pub struct OfficeDocument {
 
 impl OfficeDocument {
     pub fn from_source(source: &dyn DocumentSource, limits: &SecurityLimits) -> Result<Self> {
-        let kind = OfficeKind::from_extension(source.extension_hint()).ok_or_else(|| {
-            AppError::new(
-                ErrorCategory::UnsupportedFormat,
-                "open_office",
-                "unsupported office format",
-            )
-        })?;
         if let Some(len) = source.byte_len() {
             check_document_size(limits, len)?;
         }
@@ -248,6 +241,15 @@ impl OfficeDocument {
                 )
             })?;
         check_document_size(limits, buf.len() as u64)?;
+        let kind = sniff_office_kind(&buf)
+            .or_else(|| OfficeKind::from_extension(source.extension_hint()))
+            .ok_or_else(|| {
+                AppError::new(
+                    ErrorCategory::UnsupportedFormat,
+                    "open_office",
+                    "unsupported office format",
+                )
+            })?;
 
         let content = match kind {
             OfficeKind::Docx => parse_docx(&buf, limits)?,
@@ -1694,6 +1696,40 @@ fn extract_xml_paragraphs(
     Ok(out)
 }
 
+fn contains_bytes(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack
+        .windows(needle.len())
+        .any(|window| window == needle)
+}
+
+/// Detects RTF, ODT, ODP, DOCX, or PPTX from header bytes (safe against non-ZIP data).
+pub fn sniff_office_kind(header: &[u8]) -> Option<OfficeKind> {
+    if header.starts_with(b"{\\rtf") {
+        return Some(OfficeKind::Rtf);
+    }
+    if !header.starts_with(b"PK\x03\x04") {
+        return None;
+    }
+    if header.len() >= 69
+        && header[30..].starts_with(b"mimetypeapplication/vnd.oasis.opendocument.text")
+    {
+        return Some(OfficeKind::Odt);
+    }
+    if header.len() >= 77
+        && header[30..].starts_with(b"mimetypeapplication/vnd.oasis.opendocument.presentation")
+    {
+        return Some(OfficeKind::Odp);
+    }
+    let prefix = &header[..header.len().min(4096)];
+    if contains_bytes(prefix, b"word/document.xml") || contains_bytes(prefix, b"word/") {
+        return Some(OfficeKind::Docx);
+    }
+    if contains_bytes(prefix, b"ppt/presentation.xml") || contains_bytes(prefix, b"ppt/") {
+        return Some(OfficeKind::Pptx);
+    }
+    None
+}
+
 /// Registry factory matching DOCX, DOCM (read-only), ODT, RTF, PPTX, PPTM (read-only), and ODP.
 #[derive(Debug, Default)]
 pub struct OfficeFormatFactory;
@@ -1711,8 +1747,12 @@ impl FormatFactory for OfficeFormatFactory {
         36
     }
 
+    fn matches_magic(&self, header: &[u8]) -> bool {
+        sniff_office_kind(header).is_some()
+    }
+
     fn matches(&self, header: &[u8], extension_hint: Option<&str>) -> bool {
-        OfficeKind::from_extension(extension_hint).is_some() || header.starts_with(b"{\\rtf")
+        sniff_office_kind(header).is_some() || OfficeKind::from_extension(extension_hint).is_some()
     }
 
     fn open(

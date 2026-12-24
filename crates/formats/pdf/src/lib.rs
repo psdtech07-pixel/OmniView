@@ -1258,11 +1258,12 @@ impl FormatFactory for PdfFormatFactory {
         120
     }
 
+    fn matches_magic(&self, header: &[u8]) -> bool {
+        is_pdf_magic(header)
+    }
+
     fn matches(&self, header: &[u8], extension_hint: Option<&str>) -> bool {
-        if is_pdf_magic(header) {
-            return true;
-        }
-        extension_hint.is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
+        is_pdf_magic(header) || extension_hint.is_some_and(|ext| ext.eq_ignore_ascii_case("pdf"))
     }
 
     fn open(

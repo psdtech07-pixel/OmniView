@@ -1,5 +1,6 @@
 //! Reusable GPUI UI primitives for OmniView's calm document-viewer shell.
 
+pub mod file_icons;
 pub mod scrollbar;
 pub mod selectable_text;
 
@@ -254,38 +255,38 @@ pub fn with_caret(line: &str, col_1_based: usize) -> String {
 }
 
 /// Minimal geometric document-page mark representing OmniView.
+/// Renders the official OmniView brand mark embedded at compile time (works without repo files).
 pub fn omniview_mark(tokens: ThemeTokens, size_px: f32) -> impl IntoElement {
-    let w = size_px * 0.82;
-    let h = size_px;
-    let line_w = (w * 0.56).max(6.0);
+    use std::sync::{Arc, OnceLock};
+
+    static LOGO_IMAGE: OnceLock<Option<Arc<gpui::RenderImage>>> = OnceLock::new();
+    let cached = LOGO_IMAGE.get_or_init(|| {
+        let png = include_bytes!("../../../../assets/icons/hicolor/128x128/apps/omniview.png");
+        let decoded = omniview_format_media::decode_image_bytes(
+            png,
+            0,
+            &omniview_document_security::SecurityLimits::default(),
+        )
+        .ok()?;
+        crate::views::media::decoded_to_render_image(&decoded)
+    });
+
+    if let Some(image) = cached.clone() {
+        return gpui::img(image)
+            .flex_none()
+            .w(px(size_px))
+            .h(px(size_px))
+            .into_any_element();
+    }
+
+    // Minimal geometric fallback if decoding ever fails.
     div()
-        .relative()
         .flex_none()
-        .w(px(w))
-        .h(px(h))
-        .rounded(px((size_px * 0.16).max(2.0)))
-        .bg(tokens.accent_soft)
-        .border_1()
-        .border_color(tokens.accent)
-        .flex()
-        .flex_col()
-        .justify_center()
-        .items_center()
-        .gap(px((size_px * 0.12).max(2.0)))
-        .child(
-            div()
-                .w(px(line_w))
-                .h(px((size_px * 0.08).max(1.5)))
-                .rounded(px(1.))
-                .bg(tokens.accent),
-        )
-        .child(
-            div()
-                .w(px(line_w * 0.72))
-                .h(px((size_px * 0.08).max(1.5)))
-                .rounded(px(1.))
-                .bg(tokens.accent),
-        )
+        .w(px(size_px))
+        .h(px(size_px))
+        .rounded(px((size_px * 0.22).max(3.0)))
+        .bg(tokens.accent)
+        .into_any_element()
 }
 
 /// Recessed pill container grouping closely related view/zoom controls.
