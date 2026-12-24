@@ -1,5 +1,7 @@
 //! OmniView desktop entry point.
 
+#![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
+
 mod commands;
 mod components;
 mod panels;

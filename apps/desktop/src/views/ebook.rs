@@ -38,7 +38,13 @@ impl BookFontFamily {
     pub const fn font_name(self) -> &'static str {
         match self {
             Self::Serif => "Georgia",
-            Self::Sans => "Liberation Sans",
+            Self::Sans => {
+                if cfg!(target_os = "windows") {
+                    "Segoe UI"
+                } else {
+                    "Liberation Sans"
+                }
+            }
         }
     }
 

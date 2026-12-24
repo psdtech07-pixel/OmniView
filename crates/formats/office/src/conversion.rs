@@ -197,9 +197,15 @@ pub fn convert_docx_cached(
         .unwrap_or(0);
     let tmp_pdf = cache_dir.join(format!(".pending-{}-{nonce}.pdf", std::process::id()));
 
-    let output = Command::new(&resolved_bridge)
-        .arg(docx_path)
-        .arg(&tmp_pdf)
+    let mut cmd = Command::new(&resolved_bridge);
+    cmd.arg(docx_path).arg(&tmp_pdf);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        const CREATE_NO_WINDOW: u32 = 0x0800_0000;
+        cmd.creation_flags(CREATE_NO_WINDOW);
+    }
+    let output = cmd
         .output()
         .map_err(|e| WordcraftError::ConversionFailed(format!("failed to start helper: {e}")))?;
 

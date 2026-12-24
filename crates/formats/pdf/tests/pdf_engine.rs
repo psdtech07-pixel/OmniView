@@ -114,7 +114,9 @@ fn rotation_coordinate_transforms_round_trip() {
 #[test]
 fn opens_renders_searches_and_reads_links_with_pdfium() {
     if locate_pdfium_library().is_none() {
-        panic!("expected vendor/pdfium/lib/libpdfium.so to be present for PDF integration test");
+        panic!(
+            "expected PDFium library (vendor/pdfium/lib/libpdfium.so or vendor/pdfium/bin/pdfium.dll) to be present for PDF integration test"
+        );
     }
 
     let bytes = build_sample_pdf();

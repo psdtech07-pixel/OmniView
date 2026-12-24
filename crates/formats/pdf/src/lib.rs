@@ -1163,7 +1163,9 @@ pub fn locate_pdfium_library() -> Option<PathBuf> {
     {
         for candidate in [
             dir.join(lib_name),
+            dir.join("bin").join(lib_name),
             dir.join("lib").join(lib_name),
+            dir.join("vendor").join("pdfium").join("bin").join(lib_name),
             dir.join("vendor").join("pdfium").join("lib").join(lib_name),
         ] {
             if candidate.is_file() {
@@ -1172,16 +1174,20 @@ pub fn locate_pdfium_library() -> Option<PathBuf> {
         }
     }
 
-    let cwd_candidate = PathBuf::from("vendor/pdfium/lib").join(lib_name);
-    if cwd_candidate.is_file() {
-        return Some(cwd_candidate);
+    for rel in ["vendor/pdfium/bin", "vendor/pdfium/lib"] {
+        let cwd_candidate = PathBuf::from(rel).join(lib_name);
+        if cwd_candidate.is_file() {
+            return Some(cwd_candidate);
+        }
     }
 
-    let manifest_candidate = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .join("../../../vendor/pdfium/lib")
-        .join(lib_name);
-    if manifest_candidate.is_file() {
-        return Some(manifest_candidate);
+    for rel in ["../../../vendor/pdfium/bin", "../../../vendor/pdfium/lib"] {
+        let manifest_candidate = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+            .join(rel)
+            .join(lib_name);
+        if manifest_candidate.is_file() {
+            return Some(manifest_candidate);
+        }
     }
 
     None

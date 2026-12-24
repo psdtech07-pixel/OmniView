@@ -1,0 +1,146 @@
+name: Windows CI & Packaging
+
+# Stage 2: Windows ONLY (macOS workflows are intentionally deferred until Windows completion gate passes).
+on:
+  push:
+    branches: ["main"]
+    tags: ["v*"]
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+  PDFIUM_BUILD: "8218"
+
+jobs:
+  windows-x64:
+    name: Windows x64 — clippy, test, build, Portable ZIP & Installer
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Derive version
+        id: meta
+        shell: pwsh
+        run: |
+          if ($env:GITHUB_REF -like "refs/tags/v*") {
+            $tag = $env:GITHUB_REF_NAME
+            $raw = $tag.TrimStart("v")
+          } else {
+            $raw = "0.1.0"
+            $tag = "v0.1.0-dev"
+          }
+          "raw=$raw" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+          "tag=$tag" | Out-File -FilePath $env:GITHUB_OUTPUT -Append
+
+      - uses: ilammy/msvc-dev-cmd@v1
+
+      - uses: dtolnay/rust-toolchain@1.100.1
+        with:
+          components: clippy
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Cache PDFium (chromium/8218 Windows x64)
+        id: cache-pdfium
+        uses: actions/cache@v4
+        with:
+          path: vendor/pdfium
+          key: pdfium-win-x64-${{ env.PDFIUM_BUILD }}
+
+      - name: Fetch PDFium for Windows x64
+        if: steps.cache-pdfium.outputs.cache-hit != 'true'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path vendor/pdfium | Out-Null
+          $url = "https://github.com/bblanchon/pdfium-binaries/releases/download/chromium%2F$env:PDFIUM_BUILD/pdfium-win-x64.tgz"
+          curl.exe -fsSL $url -o "$env:TEMP\pdfium-win-x64.tgz"
+          tar.exe -xzf "$env:TEMP\pdfium-win-x64.tgz" -C vendor/pdfium
+          Remove-Item "$env:TEMP\pdfium-win-x64.tgz" -Force
+          if (-not (Test-Path "vendor/pdfium/bin/pdfium.dll")) {
+            throw "vendor/pdfium/bin/pdfium.dll missing after extraction"
+          }
+
+      - name: Verify PDFium DLL hash
+        shell: pwsh
+        run: |
+          $hash = (Get-FileHash "vendor/pdfium/bin/pdfium.dll" -Algorithm SHA256).Hash
+          Write-Host "pdfium.dll SHA-256: $hash"
+
+      - name: Run Clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: Run workspace tests (including real Windows PDFium tests)
+        run: cargo test --workspace
+
+      - name: Build OmniView release binary (with embedded icon & VersionInfo)
+        run: cargo build --release --bin omniview --locked
+
+      - name: Build isolated helper bridges
+        run: |
+          cargo build --release --locked --manifest-path tools/wordcraft-bridge/Cargo.toml
+          cargo build --release --locked --manifest-path tools/deckcraft-bridge/Cargo.toml
+
+      - name: Stage Windows payload & Portable ZIP
+        shell: pwsh
+        run: |
+          $tag = "${{ steps.meta.outputs.tag }}"
+          $stage = "dist/win-stage"
+          $out = "dist/windows"
+          New-Item -ItemType Directory -Force -Path "$stage/licenses", $out | Out-Null
+
+          Copy-Item "target/release/omniview.exe" "$stage/"
+          Copy-Item "vendor/pdfium/bin/pdfium.dll" "$stage/"
+          Copy-Item "tools/wordcraft-bridge/target/release/wordcraft-bridge.exe" "$stage/"
+          Copy-Item "tools/deckcraft-bridge/target/release/deckcraft-bridge.exe" "$stage/"
+          Copy-Item "assets/branding/omniview.ico" "$stage/"
+          Copy-Item "README.md" "$stage/"
+          Copy-Item "LICENSE-MIT" "$stage/licenses/"
+          Copy-Item "LICENSE-APACHE" "$stage/licenses/"
+          Copy-Item "vendor/pdfium/LICENSE" "$stage/licenses/PDFIUM-LICENSE"
+
+          $zipPath = "$out/OmniView-$tag-windows-x64-portable.zip"
+          Compress-Archive -Path "$stage/*" -DestinationPath $zipPath -Force
+
+      - name: Build Windows Installer (Inno Setup)
+        shell: pwsh
+        run: |
+          $iscc = Get-Command iscc.exe -ErrorAction SilentlyContinue
+          if (-not $iscc) {
+            $defaultPath = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            if (Test-Path $defaultPath) {
+              $iscc = $defaultPath
+            } else {
+              choco install innosetup --yes --no-progress
+              $iscc = "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe"
+            }
+          } else {
+            $iscc = $iscc.Source
+          }
+          & $iscc "/DAppVersion=${{ steps.meta.outputs.raw }}" "packaging/windows/omniview.iss"
+
+      - name: Generate Windows checksums
+        shell: pwsh
+        run: |
+          $out = "dist/windows"
+          $lines = Get-ChildItem $out -File | ForEach-Object {
+            $h = (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower()
+            "$h  $($_.Name)"
+          }
+          $lines | Out-File -FilePath "$out/SHA256SUMS-windows.txt" -Encoding ascii
+          Get-Content "$out/SHA256SUMS-windows.txt"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: omniview-windows-x64-packages
+          path: dist/windows/*
+
+      - name: Attach Windows artifacts to GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: dist/windows/*

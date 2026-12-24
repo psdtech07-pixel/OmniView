@@ -65,15 +65,34 @@
   - [x] 3-zone functional Home screen (`apps/desktop/src/shell/home.rs`): left Recent Documents panel (`Clear All`, timestamps, pin/unpin, context menu, empty state), luminous Welcome card with format collage & highlights, bottom horizontal Supported Formats strip (honest coverage only), plus Home toggle via header logo.
   - [x] Scrollbar click-and-hold thumb dragging (`apps/desktop/src/components/scrollbar.rs`) using real viewport bounds across `ScrollHandle`, `UniformListScrollHandle`, and `ListState`.
   - [x] Linux desktop integration (`packaging/linux/io.omniview.OmniView.desktop` + `install-desktop.sh`) + `release.yml` packaging icons & launcher.
-  - [ ] Live GUI smoke test on Wayland/X11 + replace README screenshot placeholders + tag `v0.1.0` after owner verification.
-- [ ] **Phase J — Post-v0.1.0 Stabilization & Expansion**
-  - [ ] Merge `feat/phase-i-ebooks-html` (includes DeckCraft PPTX Original view + Phase I + scrollbars) into `main` after interactive GUI check.
-  - [ ] Local conversion pipeline & compatibility matrix (with optional external LibreOffice backend).
-  - [ ] Real-world document stress testing (10–20 third-party DOCX/ODT/PPTX/EPUB/PDF files).
-  - [ ] Performance profiling against startup/RAM targets (cold start, large PDF/EPUB/JSON/XLSX).
-  - [ ] Security audit of archive/XML/URI/temp-file paths and helper-process isolation review.
-  - [ ] Linux packaging, Windows build/validation, and macOS build/validation.
-  - [ ] Separate future Android prototype (Kotlin + Jetpack Compose reusing Rust core).
+## Strict Sequential Platform Plan
+
+- **Stage 1 — Linux (RELEASED baseline: `v0.1.0`)**
+  - [x] Published `.deb`, `.rpm`, `.pkg.tar.zst`, `.tar.gz`, `.AppImage`, `SHA256SUMS`, and one-line `install.sh` at `https://github.com/psdtech07-pixel/OmniView/releases/tag/v0.1.0`.
+  - [x] Maintenance mode only (critical bugs, regressions, and shared cross-platform fixes). Flatpak, AUR, and official distro submissions are deferred.
+- **Stage 2 — Windows ONLY (ACTIVE)**
+  - [x] Platform-gated `gpui_platform` Linux features (`wayland`/`x11`) so Windows uses native Win32/DirectX backend (`apps/desktop/Cargo.toml`).
+  - [x] Release `windows_subsystem = "windows"` in `main.rs` + `CREATE_NO_WINDOW` for helper bridges (`conversion.rs`).
+  - [x] Windows `.ico` (`assets/branding/omniview.ico`), PE VersionInfo (`apps/desktop/windows/omniview.rc`), and `rc.exe` `build.rs`.
+  - [x] Windows `pdfium.dll` discovery (`bin/pdfium.dll` + `<exe_dir>/pdfium.dll`) and native `"Segoe UI"` ebook sans font.
+  - [x] Inno Setup per-user installer (`packaging/windows/omniview.iss`, opt-in HKCU file associations) + Portable ZIP + `.github/workflows/windows.yml`.
+  - [ ] **Windows Completion Gate (required BEFORE Stage 3 macOS begins):**
+    - [ ] Native Windows CI passes (`clippy`, `test` with real `pdfium.dll`, `omniview.exe`, `wordcraft-bridge.exe`, `deckcraft-bridge.exe`, Portable ZIP, Setup `.exe`).
+    - [ ] Live GUI launch & smoke test on a real Windows machine.
+    - [ ] All advertised formats verified natively on Windows.
+    - [ ] PDFium, WordCraft, and DeckCraft helpers verified natively on Windows.
+    - [ ] File open dialog, drag-and-drop, and opt-in file associations verified on Windows.
+    - [ ] Clean Windows install & uninstall verified for both Portable ZIP and Setup `.exe`.
+    - [ ] Formal Windows release-readiness report produced with known limitations.
+- **Stage 3 — macOS (LOCKED until Stage 2 Windows Completion Gate passes)**
+  - [ ] Do not start macOS code, dependencies, packaging, or CI until Windows release is verified.
+
+## Deferred Cross-Platform Backlog (Post-Windows Gate)
+- [ ] Local conversion pipeline & compatibility matrix (with optional external LibreOffice backend).
+- [ ] Real-world document stress testing (10–20 third-party DOCX/ODT/PPTX/EPUB/PDF files).
+- [ ] Performance profiling against startup/RAM targets (cold start, large PDF/EPUB/JSON/XLSX).
+- [ ] Security audit of archive/XML/URI/temp-file paths and helper-process isolation review.
+- [ ] Separate future Android prototype (Kotlin + Jetpack Compose reusing Rust core).
 
 ## Risk Register
 | ID | Risk | Mitigation |
