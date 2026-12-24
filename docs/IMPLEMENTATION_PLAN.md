@@ -58,7 +58,15 @@
   - [x] Reflowable paper-sheet GPUI view (`apps/desktop/src/views/ebook.rs`) upgraded to variable-height **`gpui::list(ListState)` virtualization** with lazy per-chapter `RenderImage` uploads (eliminating chapter hang), chapter nav (`◀ 1 / N ▶`), `Contents` TOC sidebar jump, `Marks` chapter bookmarks, `Serif | Sans`, font size (`12–32 px`), line spacing (`1.35×`/`1.6×`/`1.9×`), reading width, `Ctrl+F` search next/prev, offline privacy banner, reading progress footer, and SQLite reading-position restore.
 - [x] **Shared Viewport Polish — Cross-Format Scrollbars (`apps/desktop/src/components/scrollbar.rs`)**
   - [x] Reusable Papers-inspired vertical scrollbar overlay (6 px rounded thumb, hover highlight, click-to-jump, auto-hides when content fits) wired across **all 8 viewers**: PDF/DOCX/ODT/PPTX Original, Markdown Rendered & Source, Structured Data Source & Tree, TXT/LOG, EPUB/FB2/HTML, Office Simple/RTF/ODP, Spreadsheets, and Images/CBZ Comics.
-- [ ] **Phase J — v1.0 Integration, Conversion & Stabilization**
+- [x] **v0.1.0 Product Completion & Public Release Prep (Linux)**
+  - [x] Universal magic-byte-first file detection (`FormatFactory::matches_magic` across PDF, images incl. BMP/TIFF, RAR, EPUB/FB2/HTML, RTF/ODT/ODP/DOCX/PPTX, ODS/XLSX, XML) + bounded read fix in `omniview-format-ebook`.
+  - [x] Centralized file-type icon family (`apps/desktop/src/components/file_icons.rs` + 30 SVGs under `assets/icons/file-types/`) wired into tabs, sidebar, Home Recent list, and Supported Formats strip.
+  - [x] Original OmniView brand identity (`assets/branding/*.svg`, `omniview-512.png`, Linux hicolor PNGs `16–512px`, compiled-in 128 px mark in `omniview_mark()`).
+  - [x] 3-zone functional Home screen (`apps/desktop/src/shell/home.rs`): left Recent Documents panel (`Clear All`, timestamps, pin/unpin, context menu, empty state), luminous Welcome card with format collage & highlights, bottom horizontal Supported Formats strip (honest coverage only), plus Home toggle via header logo.
+  - [x] Scrollbar click-and-hold thumb dragging (`apps/desktop/src/components/scrollbar.rs`) using real viewport bounds across `ScrollHandle`, `UniformListScrollHandle`, and `ListState`.
+  - [x] Linux desktop integration (`packaging/linux/io.omniview.OmniView.desktop` + `install-desktop.sh`) + `release.yml` packaging icons & launcher.
+  - [ ] Live GUI smoke test on Wayland/X11 + replace README screenshot placeholders + tag `v0.1.0` after owner verification.
+- [ ] **Phase J — Post-v0.1.0 Stabilization & Expansion**
   - [ ] Merge `feat/phase-i-ebooks-html` (includes DeckCraft PPTX Original view + Phase I + scrollbars) into `main` after interactive GUI check.
   - [ ] Local conversion pipeline & compatibility matrix (with optional external LibreOffice backend).
   - [ ] Real-world document stress testing (10–20 third-party DOCX/ODT/PPTX/EPUB/PDF files).

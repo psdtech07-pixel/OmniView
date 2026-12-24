@@ -1,3 +1,7 @@
+<p align="center">
+  <img src="assets/branding/omniview-512.png" alt="OmniView logo" width="96" />
+</p>
+
 # OmniView
 
 **A lightweight, offline-first, cross-platform document viewer and local workspace built with Rust and GPUI.**
@@ -55,7 +59,27 @@ Office documents (`DOCX`, `ODT`) and PowerPoint presentations (`PPTX`) offer a `
 
 ## Installation & Build Instructions
 
-### Linux Prerequisites
+### One-Line Install (Linux x86_64, no `sudo` needed)
+
+Downloads the latest GitHub Release, verifies `SHA256SUMS`, and installs OmniView + PDFium + helper bridges + icons + `.desktop` launcher into `~/.local` without changing default file associations:
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/psdtech07-pixel/OmniView/main/packaging/linux/install.sh | sh
+```
+
+### Prebuilt Linux Packages (GitHub Releases)
+
+Every tagged release publishes:
+
+- **Arch / CachyOS / Manjaro:** `omniview-*.pkg.tar.zst` → `sudo pacman -U omniview-*.pkg.tar.zst`
+- **Ubuntu / Debian / Mint:** `omniview_*_amd64.deb` → `sudo apt install ./omniview_*_amd64.deb`
+- **Fedora / openSUSE / RHEL:** `omniview-*.x86_64.rpm` → `sudo dnf install ./omniview-*.x86_64.rpm`
+- **Universal Linux (AppImage):** `OmniView-*-x86_64.AppImage` → `chmod +x OmniView-*.AppImage && ./OmniView-*.AppImage`
+- **Portable tarball:** `omniview-*-linux-x86_64.tar.gz` (plus `SHA256SUMS`)
+
+*(Build locally on Arch using `makepkg` with [`packaging/arch/PKGBUILD`](packaging/arch/PKGBUILD).)*
+
+### Linux Prerequisites (Building from Source)
 
 Verified on CachyOS/Arch Linux (`x86_64`) and configured for Ubuntu CI (`ubuntu-latest`):
 
@@ -72,6 +96,15 @@ sudo apt-get install -y --no-install-recommends \
 ```
 
 *(On Arch/CachyOS, install the equivalent `wayland`, `libxkbcommon`, `libxcb`, `fontconfig`, `freetype2`, `alsa-lib`, `vulkan-icd-loader`, and `sqlite` packages.)*
+
+### Linux Desktop Integration (Optional)
+
+Install OmniView, its multi-size Freedesktop icons, and the `.desktop` launcher into `~/.local` (does **not** automatically change your default file associations):
+
+```bash
+cargo build --release --bin omniview
+./packaging/linux/install-desktop.sh
+```
 
 ### Quick Start
 

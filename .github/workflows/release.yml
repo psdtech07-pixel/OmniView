@@ -1,6 +1,12 @@
 name: Release
 
-# Builds Linux x86_64 release artifacts for tagged releases (or manual dispatch).
+# Builds Linux x86_64 release artifacts for tagged releases (or manual dispatch):
+#   - .tar.gz (used by the one-line install.sh script)
+#   - .deb (Debian / Ubuntu)
+#   - .rpm (Fedora / openSUSE / RHEL)
+#   - .pkg.tar.zst (Arch / CachyOS / Manjaro)
+#   - .AppImage (universal Linux)
+#   - SHA256SUMS
 # Windows and macOS release jobs will be added once those platform builds are verified.
 on:
   push:
@@ -17,16 +23,32 @@ env:
 
 jobs:
   linux-x86_64:
-    name: Package Linux x86_64
-    runs-on: ubuntu-latest
+    name: Build & Package Linux x86_64 (.tar.gz, .deb, .rpm, .pkg.tar.zst, .AppImage)
+    runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@v4
+
+      - name: Derive release version
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            RAW="${GITHUB_REF_NAME#v}"
+            TAG="${GITHUB_REF_NAME}"
+          else
+            RAW="0.1.0-alpha.0"
+            TAG="v0.1.0-alpha.0"
+          fi
+          # RPM and Arch package versions disallow hyphens.
+          PKG_VER="${RAW//-/.}"
+          echo "raw=${RAW}" >> "$GITHUB_OUTPUT"
+          echo "tag=${TAG}" >> "$GITHUB_OUTPUT"
+          echo "pkg_ver=${PKG_VER}" >> "$GITHUB_OUTPUT"
 
       - name: Install Linux desktop dependencies
         run: |
           sudo apt-get update
           sudo apt-get install -y --no-install-recommends \
-            build-essential pkg-config \
+            build-essential pkg-config curl file \
             libwayland-dev libxkbcommon-dev libxkbcommon-x11-dev \
             libxcb1-dev libxcb-render0-dev libxcb-shape0-dev libxcb-xfixes0-dev \
             libfontconfig1-dev libfreetype-dev libasound2-dev \
@@ -55,33 +77,93 @@ jobs:
           cargo build --release --locked --manifest-path tools/wordcraft-bridge/Cargo.toml
           cargo build --release --locked --manifest-path tools/deckcraft-bridge/Cargo.toml
 
-      - name: Stage tarball and checksums
+      - name: Stage common payload and tarball
         run: |
           set -euo pipefail
-          VERSION="${GITHUB_REF_NAME:-dev}"
-          PKG="omniview-${VERSION}-linux-x86_64"
-          mkdir -p "dist/${PKG}/licenses"
-          cp target/release/omniview "dist/${PKG}/"
-          cp vendor/pdfium/lib/libpdfium.so "dist/${PKG}/"
+          TAG="${{ steps.meta.outputs.tag }}"
+          PKG="omniview-${TAG}-linux-x86_64"
+
+          mkdir -p dist/stage "dist/out" "dist/${PKG}/licenses" "dist/${PKG}/packaging/linux" "dist/${PKG}/assets/icons"
+          cp target/release/omniview dist/stage/
+          cp vendor/pdfium/lib/libpdfium.so dist/stage/
+          cp tools/wordcraft-bridge/target/release/wordcraft-bridge dist/stage/
+          cp tools/deckcraft-bridge/target/release/deckcraft-bridge dist/stage/
+
+          cp dist/stage/* "dist/${PKG}/"
           cp vendor/pdfium/LICENSE "dist/${PKG}/licenses/PDFIUM-LICENSE"
-          cp tools/wordcraft-bridge/target/release/wordcraft-bridge "dist/${PKG}/"
-          cp tools/deckcraft-bridge/target/release/deckcraft-bridge "dist/${PKG}/"
-          cp README.md "dist/${PKG}/"
-          tar -C dist -czf "dist/${PKG}.tar.gz" "${PKG}"
-          (cd dist && sha256sum "${PKG}.tar.gz" > SHA256SUMS)
+          cp packaging/linux/io.omniview.OmniView.desktop "dist/${PKG}/packaging/linux/"
+          cp packaging/linux/install-desktop.sh "dist/${PKG}/packaging/linux/"
+          cp -r assets/icons/hicolor "dist/${PKG}/assets/icons/"
+          cp README.md LICENSE-MIT LICENSE-APACHE "dist/${PKG}/"
+
+          tar -C dist -czf "dist/out/${PKG}.tar.gz" "${PKG}"
+
+      - name: Build .deb, .rpm, and .pkg.tar.zst with nfpm
+        env:
+          OMNIVIEW_VERSION: ${{ steps.meta.outputs.pkg_ver }}
+        run: |
+          set -euo pipefail
+          curl -fsSL \
+            "https://github.com/goreleaser/nfpm/releases/download/v2.49.2/nfpm_2.49.2_Linux_x86_64.tar.gz" \
+            -o /tmp/nfpm.tar.gz
+          mkdir -p /tmp/nfpm
+          tar -xzf /tmp/nfpm.tar.gz -C /tmp/nfpm nfpm
+          /tmp/nfpm/nfpm pkg --config packaging/nfpm.yaml --packager deb --target dist/out/
+          /tmp/nfpm/nfpm pkg --config packaging/nfpm.yaml --packager rpm --target dist/out/
+          /tmp/nfpm/nfpm pkg --config packaging/nfpm.yaml --packager archlinux --target dist/out/
+          rm -rf /tmp/nfpm /tmp/nfpm.tar.gz
+
+      - name: Build AppImage
+        run: |
+          set -euo pipefail
+          TAG="${{ steps.meta.outputs.tag }}"
+          APPDIR="dist/AppDir"
+
+          mkdir -p "${APPDIR}/usr/lib/omniview" "${APPDIR}/usr/share/applications" "${APPDIR}/usr/share/icons/hicolor"
+          install -m 755 dist/stage/omniview "${APPDIR}/usr/lib/omniview/omniview"
+          install -m 644 dist/stage/libpdfium.so "${APPDIR}/usr/lib/omniview/libpdfium.so"
+          install -m 755 dist/stage/wordcraft-bridge "${APPDIR}/usr/lib/omniview/wordcraft-bridge"
+          install -m 755 dist/stage/deckcraft-bridge "${APPDIR}/usr/lib/omniview/deckcraft-bridge"
+
+          install -m 644 packaging/linux/io.omniview.OmniView.desktop "${APPDIR}/io.omniview.OmniView.desktop"
+          install -m 644 packaging/linux/io.omniview.OmniView.desktop "${APPDIR}/usr/share/applications/io.omniview.OmniView.desktop"
+          cp -r assets/icons/hicolor/. "${APPDIR}/usr/share/icons/hicolor/"
+          install -m 644 assets/icons/hicolor/256x256/apps/omniview.png "${APPDIR}/omniview.png"
+          ln -sf omniview.png "${APPDIR}/.DirIcon"
+
+          cat > "${APPDIR}/AppRun" <<'EOF'
+          #!/usr/bin/env sh
+          set -eu
+          HERE="$(dirname "$(readlink -f "$0")")"
+          export OMNIVIEW_PDFIUM_PATH="${HERE}/usr/lib/omniview/libpdfium.so"
+          export OMNIVIEW_WORDCRAFT_BRIDGE="${HERE}/usr/lib/omniview/wordcraft-bridge"
+          export OMNIVIEW_DECKCRAFT_BRIDGE="${HERE}/usr/lib/omniview/deckcraft-bridge"
+          exec "${HERE}/usr/lib/omniview/omniview" "$@"
+          EOF
+          chmod 755 "${APPDIR}/AppRun"
+
+          curl -fsSL \
+            "https://github.com/AppImage/appimagetool/releases/download/continuous/appimagetool-x86_64.AppImage" \
+            -o /tmp/appimagetool
+          chmod +x /tmp/appimagetool
+          ARCH=x86_64 /tmp/appimagetool --appimage-extract-and-run "${APPDIR}" "dist/out/OmniView-${TAG}-x86_64.AppImage"
+          rm -f /tmp/appimagetool
+
+      - name: Generate SHA256SUMS
+        run: |
+          set -euo pipefail
+          cd dist/out
+          sha256sum * > SHA256SUMS
+          ls -lh
 
       - uses: actions/upload-artifact@v4
         with:
-          name: omniview-linux-x86_64
-          path: |
-            dist/*.tar.gz
-            dist/SHA256SUMS
+          name: omniview-linux-x86_64-packages
+          path: dist/out/*
 
       - name: Publish GitHub Release
         if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
           generate_release_notes: true
-          files: |
-            dist/*.tar.gz
-            dist/SHA256SUMS
+          files: dist/out/*

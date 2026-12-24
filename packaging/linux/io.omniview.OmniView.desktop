@@ -1,0 +1,13 @@
+[Desktop Entry]
+Type=Application
+Name=OmniView
+GenericName=Document Viewer
+Comment=Lightweight, offline-first multi-format document viewer
+Exec=omniview %U
+Icon=omniview
+Terminal=false
+Categories=Office;Viewer;
+Keywords=pdf;docx;odt;pptx;odp;xlsx;ods;epub;fb2;markdown;viewer;offline;
+StartupNotify=true
+StartupWMClass=OmniView
+MimeType=application/pdf;application/vnd.openxmlformats-officedocument.wordprocessingml.document;application/vnd.oasis.opendocument.text;application/rtf;text/rtf;application/vnd.openxmlformats-officedocument.presentationml.presentation;application/vnd.oasis.opendocument.presentation;application/vnd.openxmlformats-officedocument.spreadsheetml.sheet;application/vnd.oasis.opendocument.spreadsheet;text/csv;text/tab-separated-values;application/epub+zip;application/x-fictionbook+xml;text/html;text/markdown;text/plain;application/json;application/xml;text/xml;application/x-yaml;text/yaml;application/toml;image/png;image/jpeg;image/webp;image/gif;image/bmp;image/tiff;application/vnd.comicbook+zip;

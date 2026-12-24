@@ -1,0 +1,112 @@
+name: "omniview"
+arch: "amd64"
+platform: "linux"
+version: "${OMNIVIEW_VERSION}"
+release: "1"
+section: "utils"
+priority: "optional"
+maintainer: "OmniView Contributors <noreply@github.com>"
+description: |
+  Lightweight, offline-first, multi-format document viewer built with Rust and GPUI.
+  Supports PDF, DOCX/ODT/RTF, PPTX/ODP, XLSX/ODS/CSV/TSV, EPUB/FB2/HTML,
+  Markdown, JSON/YAML/TOML/XML, TXT/LOG, images, and CBZ comics.
+homepage: "https://github.com/psdtech07-pixel/OmniView"
+license: "MIT OR Apache-2.0"
+
+contents:
+  - src: packaging/linux/omniview-launcher.sh
+    dst: /usr/bin/omniview
+    file_info:
+      mode: 0755
+
+  - src: dist/stage/omniview
+    dst: /usr/lib/omniview/omniview
+    file_info:
+      mode: 0755
+
+  - src: dist/stage/libpdfium.so
+    dst: /usr/lib/omniview/libpdfium.so
+    file_info:
+      mode: 0644
+
+  - src: dist/stage/wordcraft-bridge
+    dst: /usr/lib/omniview/wordcraft-bridge
+    file_info:
+      mode: 0755
+
+  - src: dist/stage/deckcraft-bridge
+    dst: /usr/lib/omniview/deckcraft-bridge
+    file_info:
+      mode: 0755
+
+  - src: packaging/linux/io.omniview.OmniView.desktop
+    dst: /usr/share/applications/io.omniview.OmniView.desktop
+    file_info:
+      mode: 0644
+
+  - src: assets/icons/hicolor/16x16/apps/omniview.png
+    dst: /usr/share/icons/hicolor/16x16/apps/omniview.png
+    file_info: { mode: 0644 }
+  - src: assets/icons/hicolor/24x24/apps/omniview.png
+    dst: /usr/share/icons/hicolor/24x24/apps/omniview.png
+    file_info: { mode: 0644 }
+  - src: assets/icons/hicolor/32x32/apps/omniview.png
+    dst: /usr/share/icons/hicolor/32x32/apps/omniview.png
+    file_info: { mode: 0644 }
+  - src: assets/icons/hicolor/48x48/apps/omniview.png
+    dst: /usr/share/icons/hicolor/48x48/apps/omniview.png
+    file_info: { mode: 0644 }
+  - src: assets/icons/hicolor/64x64/apps/omniview.png
+    dst: /usr/share/icons/hicolor/64x64/apps/omniview.png
+    file_info: { mode: 0644 }
+  - src: assets/icons/hicolor/128x128/apps/omniview.png
+    dst: /usr/share/icons/hicolor/128x128/apps/omniview.png
+    file_info: { mode: 0644 }
+  - src: assets/icons/hicolor/256x256/apps/omniview.png
+    dst: /usr/share/icons/hicolor/256x256/apps/omniview.png
+    file_info: { mode: 0644 }
+  - src: assets/icons/hicolor/512x512/apps/omniview.png
+    dst: /usr/share/icons/hicolor/512x512/apps/omniview.png
+    file_info: { mode: 0644 }
+
+  - src: LICENSE-MIT
+    dst: /usr/share/licenses/omniview/LICENSE-MIT
+    file_info: { mode: 0644 }
+  - src: LICENSE-APACHE
+    dst: /usr/share/licenses/omniview/LICENSE-APACHE
+    file_info: { mode: 0644 }
+  - src: vendor/pdfium/LICENSE
+    dst: /usr/share/licenses/omniview/PDFIUM-LICENSE
+    file_info: { mode: 0644 }
+
+overrides:
+  deb:
+    depends:
+      - libsqlite3-0
+      - libxcb1
+      - libxkbcommon0
+      - libxkbcommon-x11-0
+      - libfontconfig1
+      - libfreetype6
+      - libwayland-client0
+      - libvulkan1
+  rpm:
+    depends:
+      - sqlite-libs
+      - libxcb
+      - libxkbcommon
+      - libxkbcommon-x11
+      - fontconfig
+      - freetype
+      - libwayland-client
+      - vulkan-loader
+  archlinux:
+    depends:
+      - sqlite
+      - libxcb
+      - libxkbcommon
+      - libxkbcommon-x11
+      - fontconfig
+      - freetype2
+      - wayland
+      - vulkan-icd-loader

@@ -1,0 +1,48 @@
+# Maintainer: OmniView Contributors
+pkgname=omniview
+pkgver=0.1.0
+pkgrel=1
+pkgdesc="Lightweight, offline-first, multi-format document viewer built with Rust and GPUI"
+arch=('x86_64')
+url="https://github.com/psdtech07-pixel/OmniView"
+license=('MIT' 'Apache-2.0')
+depends=('sqlite' 'libxcb' 'libxkbcommon' 'libxkbcommon-x11' 'fontconfig' 'freetype2' 'wayland' 'vulkan-icd-loader')
+makedepends=('rust' 'cargo' 'pkgconf' 'curl')
+source=()
+
+build() {
+  local root="${startdir}/../.."
+  cd "$root"
+  cargo build --release --bin omniview --locked
+  cargo build --release --locked --manifest-path tools/wordcraft-bridge/Cargo.toml
+  cargo build --release --locked --manifest-path tools/deckcraft-bridge/Cargo.toml
+}
+
+package() {
+  local root="${startdir}/../.."
+  install -Dm755 "${root}/packaging/linux/omniview-launcher.sh" "${pkgdir}/usr/bin/omniview"
+  install -Dm755 "${root}/target/release/omniview" "${pkgdir}/usr/lib/omniview/omniview"
+
+  if [[ -f "${root}/vendor/pdfium/lib/libpdfium.so" ]]; then
+    install -Dm644 "${root}/vendor/pdfium/lib/libpdfium.so" "${pkgdir}/usr/lib/omniview/libpdfium.so"
+  fi
+  for bridge in wordcraft-bridge deckcraft-bridge; do
+    if [[ -x "${root}/tools/${bridge}/target/release/${bridge}" ]]; then
+      install -Dm755 "${root}/tools/${bridge}/target/release/${bridge}" "${pkgdir}/usr/lib/omniview/${bridge}"
+    fi
+  done
+
+  install -Dm644 "${root}/packaging/linux/io.omniview.OmniView.desktop" \
+    "${pkgdir}/usr/share/applications/io.omniview.OmniView.desktop"
+
+  for s in 16 24 32 48 64 128 256 512; do
+    install -Dm644 "${root}/assets/icons/hicolor/${s}x${s}/apps/omniview.png" \
+      "${pkgdir}/usr/share/icons/hicolor/${s}x${s}/apps/omniview.png"
+  done
+
+  install -Dm644 "${root}/LICENSE-MIT" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE-MIT"
+  install -Dm644 "${root}/LICENSE-APACHE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE-APACHE"
+  if [[ -f "${root}/vendor/pdfium/LICENSE" ]]; then
+    install -Dm644 "${root}/vendor/pdfium/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/PDFIUM-LICENSE"
+  fi
+}
