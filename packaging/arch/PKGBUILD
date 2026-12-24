@@ -6,7 +6,7 @@ pkgdesc="Lightweight, offline-first, multi-format document viewer built with Rus
 arch=('x86_64')
 url="https://github.com/psdtech07-pixel/OmniView"
 license=('MIT' 'Apache-2.0')
-depends=('sqlite' 'libxcb' 'libxkbcommon' 'libxkbcommon-x11' 'fontconfig' 'freetype2' 'wayland' 'vulkan-icd-loader')
+depends=('libxcb' 'libxkbcommon' 'libxkbcommon-x11' 'fontconfig' 'freetype2' 'wayland' 'vulkan-icd-loader')
 makedepends=('rust' 'cargo' 'pkgconf' 'curl')
 source=()
 

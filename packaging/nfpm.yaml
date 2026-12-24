@@ -82,7 +82,6 @@ contents:
 overrides:
   deb:
     depends:
-      - libsqlite3-0
       - libxcb1
       - libxkbcommon0
       - libxkbcommon-x11-0
@@ -92,7 +91,6 @@ overrides:
       - libvulkan1
   rpm:
     depends:
-      - sqlite-libs
       - libxcb
       - libxkbcommon
       - libxkbcommon-x11
@@ -102,7 +100,6 @@ overrides:
       - vulkan-loader
   archlinux:
     depends:
-      - sqlite
       - libxcb
       - libxkbcommon
       - libxkbcommon-x11
