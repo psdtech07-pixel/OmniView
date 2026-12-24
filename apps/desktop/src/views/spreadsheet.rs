@@ -12,9 +12,9 @@ use gpui::{
 };
 use omniview_format_spreadsheet::{SheetData, SpreadsheetDocument, SpreadsheetKind, col_label};
 
-use crate::app::OmniViewShell;
+use crate::components::badge;
+use crate::shell::OmniViewShell;
 use crate::themes::ThemeTokens;
-use crate::ui::badge;
 
 const DEFAULT_COL_WIDTH: f32 = 132.0;
 const ROW_GUTTER_WIDTH: f32 = 48.0;
@@ -376,7 +376,7 @@ pub fn render_spreadsheet_view(
                             .track_scroll(&sp.list_scroll)
                             .size_full(),
                         )
-                        .child(crate::ui::scrollbar::uniform_list_scrollbar(
+                        .child(crate::components::scrollbar::uniform_list_scrollbar(
                             "sheet-scrollbar",
                             &sp.list_scroll,
                             tokens,

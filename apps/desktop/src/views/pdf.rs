@@ -27,9 +27,9 @@ use omniview_format_pdf::{
     PdfSession, SelectionMode, pdf_point_to_screen_norm, screen_norm_to_pdf_point,
 };
 
-use crate::app::OmniViewShell;
+use crate::components::{badge, page_shadow};
+use crate::shell::OmniViewShell;
 use crate::themes::ThemeTokens;
-use crate::ui::{badge, page_shadow};
 
 pub const PDF_MIN_ZOOM: u16 = 25;
 pub const PDF_MAX_ZOOM: u16 = 400;
@@ -1506,7 +1506,7 @@ pub fn render_pdf_view(
                                 .children(row_els),
                         ),
                 )
-                .child(crate::ui::scrollbar::vertical_scrollbar(
+                .child(crate::components::scrollbar::vertical_scrollbar(
                     "pdf-scrollbar",
                     &pdf.scroll,
                     tokens,
@@ -1713,7 +1713,9 @@ fn render_single_page_sheet(
                 .text_xs()
                 .text_color(rgb(0x1e293b))
                 .cursor_pointer()
-                .tooltip(move |_w, cx| crate::ui::text_tooltip(tip_text.clone(), tokens, cx))
+                .tooltip(move |_w, cx| {
+                    crate::components::text_tooltip(tip_text.clone(), tokens, cx)
+                })
                 .on_mouse_down(MouseButton::Left, |_ev, _w, cx| cx.stop_propagation())
                 .on_click(cx.listener(move |this, _ev, _w, cx| {
                     cx.stop_propagation();
@@ -2073,7 +2075,9 @@ fn render_inline_text_box(
                 .text_xs()
                 .text_color(tokens.text_secondary)
                 .cursor(CursorStyle::OpenHand)
-                .tooltip(move |_w, cx| crate::ui::text_tooltip("Drag to move text box", tokens, cx))
+                .tooltip(move |_w, cx| {
+                    crate::components::text_tooltip("Drag to move text box", tokens, cx)
+                })
                 .on_mouse_down(
                     MouseButton::Left,
                     cx.listener(move |this, ev: &MouseDownEvent, _w, cx| {
@@ -2158,7 +2162,9 @@ fn render_inline_text_box(
                 .border_1()
                 .border_color(tokens.border_subtle)
                 .cursor_pointer()
-                .tooltip(move |_w, cx| crate::ui::text_tooltip("Cycle text colour", tokens, cx))
+                .tooltip(move |_w, cx| {
+                    crate::components::text_tooltip("Cycle text colour", tokens, cx)
+                })
                 .on_click(cx.listener(|this, _ev, _w, cx| {
                     cx.stop_propagation();
                     if let Some(pdf) = this.state.active_pdf_mut()
@@ -2186,7 +2192,7 @@ fn render_inline_text_box(
                 .text_color(tokens.on_accent)
                 .cursor_pointer()
                 .tooltip(move |_w, cx| {
-                    crate::ui::text_tooltip("Save text box (Ctrl+Enter)", tokens, cx)
+                    crate::components::text_tooltip("Save text box (Ctrl+Enter)", tokens, cx)
                 })
                 .on_click(cx.listener(move |this, _ev, _w, cx| {
                     cx.stop_propagation();
@@ -2216,7 +2222,7 @@ fn render_inline_text_box(
                 .cursor_pointer()
                 .hover(|s| s.bg(tokens.surface_raised))
                 .tooltip(move |_w, cx| {
-                    crate::ui::text_tooltip(
+                    crate::components::text_tooltip(
                         if annot_idx_opt.is_some() {
                             "Delete text box"
                         } else {
@@ -2266,7 +2272,9 @@ fn render_inline_text_box(
         .border_1()
         .border_color(tokens.paper)
         .cursor(CursorStyle::ResizeUpLeftDownRight)
-        .tooltip(move |_w, cx| crate::ui::text_tooltip("Drag to resize text box", tokens, cx))
+        .tooltip(move |_w, cx| {
+            crate::components::text_tooltip("Drag to resize text box", tokens, cx)
+        })
         .on_mouse_down(
             MouseButton::Left,
             cx.listener(move |this, ev: &MouseDownEvent, _w, cx| {

@@ -18,10 +18,10 @@ use omniview_format_markdown::{
     parse_markdown,
 };
 
-use crate::app::OmniViewShell;
+use crate::components::selectable_text::{LinkRange, SelectableText, TextSelectionState};
+use crate::components::{ghost_button, page_shadow, with_caret};
+use crate::shell::OmniViewShell;
 use crate::themes::ThemeTokens;
-use crate::ui::selectable_text::{LinkRange, SelectableText, TextSelectionState};
-use crate::ui::{ghost_button, page_shadow, with_caret};
 
 pub const MIN_ZOOM_PERCENT: u16 = 50;
 pub const MAX_ZOOM_PERCENT: u16 = 250;
@@ -489,7 +489,7 @@ fn render_rendered_pane(
                         ),
                 ),
         )
-        .child(crate::ui::scrollbar::vertical_scrollbar(
+        .child(crate::components::scrollbar::vertical_scrollbar(
             "md-rendered-scrollbar",
             &md.rendered_scroll,
             tokens,
@@ -618,7 +618,7 @@ fn render_source_pane(
                     }),
                 )),
         )
-        .child(crate::ui::scrollbar::vertical_scrollbar(
+        .child(crate::components::scrollbar::vertical_scrollbar(
             "md-source-scrollbar",
             &md.source_scroll,
             tokens,

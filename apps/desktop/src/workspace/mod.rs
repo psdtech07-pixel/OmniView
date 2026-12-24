@@ -23,8 +23,10 @@ use omniview_format_text::TextFormatFactory;
 use omniview_platform::AppPaths;
 use zeroize::Zeroizing;
 
+pub mod tabs;
+
+use self::tabs::{TabManager, WorkspaceTab};
 use crate::commands::{CommandDescriptor, filter_commands};
-use crate::tabs::{TabManager, WorkspaceTab};
 use crate::themes::ThemeMode;
 use crate::views::ebook::LoadedEbook;
 use crate::views::markdown::LoadedMarkdown;
@@ -141,7 +143,7 @@ pub struct WorkspaceState {
     pub resizing_sidebar: bool,
     pub paths_ready: bool,
     pub session_path: Option<PathBuf>,
-    pub wordcraft_cache_dir: PathBuf,
+    pub conversion_cache_dir: PathBuf,
     pub history: HistoryStore,
     pub recent_entries: Vec<HistoryEntry>,
     pub favorite_entries: Vec<HistoryEntry>,
@@ -159,14 +161,15 @@ pub struct WorkspaceState {
 impl WorkspaceState {
     /// Initializes workspace state from platform directories and any CLI file arguments.
     pub fn initialize(cli_paths: Vec<PathBuf>) -> Self {
-        let (paths_ready, session_path, wordcraft_cache_dir, history) = match AppPaths::discover()
+        let (paths_ready, session_path, conversion_cache_dir, history) = match AppPaths::discover()
             .and_then(|paths| {
                 paths.ensure_dirs()?;
                 Ok(paths)
             }) {
             Ok(paths) => {
                 let session_file = paths.data_dir.join("session.json");
-                let wc_cache = paths.cache_dir.join("wordcraft");
+                // Keep existing subdirectory name so previously cached PDFs remain warm.
+                let conv_cache = paths.cache_dir.join("wordcraft");
                 let db_file = paths.data_dir.join("history.sqlite");
                 let store = match HistoryStore::open(&db_file) {
                     Ok(store) => store,
@@ -176,13 +179,13 @@ impl WorkspaceState {
                     }
                 };
                 LogEvent::info("startup", "workspace storage initialized");
-                (true, Some(session_file), wc_cache, store)
+                (true, Some(session_file), conv_cache, store)
             }
             Err(err) => {
                 tracing::warn!(category = %err.category(), "{}", err.message());
                 let store = HistoryStore::open_in_memory().expect("in-memory sqlite fallback");
-                let wc_cache = std::env::temp_dir().join("omniview-wordcraft-cache");
-                (false, None, wc_cache, store)
+                let conv_cache = std::env::temp_dir().join("omniview-wordcraft-cache");
+                (false, None, conv_cache, store)
             }
         };
 
@@ -234,7 +237,7 @@ impl WorkspaceState {
             resizing_sidebar: false,
             paths_ready,
             session_path,
-            wordcraft_cache_dir,
+            conversion_cache_dir,
             history,
             recent_entries: Vec::new(),
             favorite_entries: Vec::new(),

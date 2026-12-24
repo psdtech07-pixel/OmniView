@@ -15,9 +15,9 @@ use omniview_core::TabId;
 use omniview_document_security::SecurityLimits;
 use omniview_format_media::{ComicArchive, DEFAULT_COMIC_THUMB_PX, DecodedImage, ImageDocument};
 
-use crate::app::OmniViewShell;
+use crate::components::page_shadow;
+use crate::shell::OmniViewShell;
 use crate::themes::ThemeTokens;
-use crate::ui::page_shadow;
 use crate::workspace::TabContent;
 
 pub const MEDIA_MIN_ZOOM: u16 = 10;
@@ -425,7 +425,7 @@ pub fn render_image_view(
                 .justify_center()
                 .child(content),
         )
-        .child(crate::ui::scrollbar::vertical_scrollbar(
+        .child(crate::components::scrollbar::vertical_scrollbar(
             "image-scrollbar",
             &image.scroll,
             tokens,
@@ -521,7 +521,7 @@ pub fn render_comic_view(
                         })),
                 ),
         )
-        .child(crate::ui::scrollbar::vertical_scrollbar(
+        .child(crate::components::scrollbar::vertical_scrollbar(
             "comic-scrollbar",
             &comic.scroll,
             tokens,

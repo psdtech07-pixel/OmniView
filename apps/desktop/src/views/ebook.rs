@@ -13,10 +13,10 @@ use gpui::{
 };
 use omniview_format_ebook::{BookBlock, EbookDocument, EbookKind, InlineRun};
 
-use crate::app::OmniViewShell;
+use crate::components::badge;
+use crate::components::scrollbar::list_state_scrollbar;
+use crate::shell::OmniViewShell;
 use crate::themes::ThemeTokens;
-use crate::ui::badge;
-use crate::ui::scrollbar::list_state_scrollbar;
 use crate::views::media::decoded_to_render_image;
 
 /// Reading font family choice for reflowable books and HTML.
@@ -149,12 +149,19 @@ pub struct LoadedEbook {
     pub search_hits: Vec<(usize, String)>,
     pub active_hit: usize,
     pub images: HashMap<String, Arc<RenderImage>>,
+    pub current_blocks: Arc<Vec<BookBlock>>,
     pub list_state: ListState,
 }
 
 impl LoadedEbook {
     pub fn from_document(doc: EbookDocument) -> Self {
         let initial_items = Self::chapter_item_count(&doc, 0);
+        let initial_blocks = Arc::new(
+            doc.chapters
+                .first()
+                .map(|c| c.blocks.clone())
+                .unwrap_or_default(),
+        );
         let mut book = Self {
             doc,
             current_chapter: 0,
@@ -167,6 +174,7 @@ impl LoadedEbook {
             search_hits: Vec::new(),
             active_hit: 0,
             images: HashMap::new(),
+            current_blocks: initial_blocks,
             list_state: ListState::new(initial_items, ListAlignment::Top, px(240.)),
         };
         book.ensure_chapter_images();
@@ -206,6 +214,13 @@ impl LoadedEbook {
     pub fn go_to_chapter(&mut self, index: usize) {
         let max = self.chapter_count().saturating_sub(1);
         self.current_chapter = index.min(max);
+        self.current_blocks = Arc::new(
+            self.doc
+                .chapters
+                .get(self.current_chapter)
+                .map(|c| c.blocks.clone())
+                .unwrap_or_default(),
+        );
         self.ensure_chapter_images();
         self.list_state
             .reset(Self::chapter_item_count(&self.doc, self.current_chapter));
@@ -281,10 +296,9 @@ pub fn render_ebook_view(
     let ch_count = book.chapter_count();
     let progress = book.progress_percent();
     let chapter = book.doc.chapters.get(ch_idx);
-    let blocks_len = chapter.map_or(0, |c| c.blocks.len());
+    let blocks_len = book.current_blocks.len();
     let word_count = chapter.map_or(0, |c| c.word_count);
-    let blocks_arc: Arc<Vec<BookBlock>> =
-        Arc::new(chapter.map(|c| c.blocks.clone()).unwrap_or_default());
+    let blocks_arc = Arc::clone(&book.current_blocks);
     let images = book.images.clone();
     let title = book.doc.title.clone();
     let author = book.doc.author.clone();

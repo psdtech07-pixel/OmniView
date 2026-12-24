@@ -1,5 +1,7 @@
 //! Root GPUI workspace view for OmniView (Papers simplicity + Okular multi-document power).
 
+mod home;
+
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::time::Duration;
@@ -29,13 +31,13 @@ use crate::commands::{
     SaveAs, SaveFile, ToggleCommandPalette, ToggleDocumentInfo, ToggleEditMode, ToggleFavorite,
     ToggleFullscreen, ToggleSearch, ToggleSidebar, ToggleTheme, UndoEdit, ZoomIn, ZoomOut,
 };
-use crate::sidebar::render_sidebar;
-use crate::themes::ThemeTokens;
-use crate::ui::{
+use crate::components::{
     apply_editor_key, badge, compact_primary_button, format_bytes, ghost_button, icon_button,
     menu_row, omniview_mark, pill_group, primary_button, segment_button, segment_icon_button,
     shell_button,
 };
+use crate::panels::sidebar::render_sidebar;
+use crate::themes::ThemeTokens;
 use crate::views::ebook::{LoadedEbook, render_ebook_view};
 use crate::views::markdown::{
     LoadedMarkdown, MarkdownViewMode, PreparedMarkdown, render_markdown_view,
@@ -85,6 +87,8 @@ pub struct OmniViewShell {
     pub state: WorkspaceState,
     focus_handle: FocusHandle,
     tabs_scroll: ScrollHandle,
+    pub sidebar_scroll: ScrollHandle,
+    welcome_scroll: ScrollHandle,
 }
 
 impl Focusable for OmniViewShell {
@@ -99,6 +103,8 @@ impl OmniViewShell {
             state: WorkspaceState::initialize(cli_paths),
             focus_handle: cx.focus_handle(),
             tabs_scroll: ScrollHandle::new(),
+            sidebar_scroll: ScrollHandle::new(),
+            welcome_scroll: ScrollHandle::new(),
         };
         // Kick off background loading for any restored session or CLI tabs.
         let initial_tabs: Vec<(TabId, PathBuf)> = shell
@@ -349,7 +355,7 @@ impl OmniViewShell {
                                         ))),
                                     );
                                     if use_helper {
-                                        shell.schedule_wordcraft_load(
+                                        shell.schedule_office_conversion(
                                             tab_id,
                                             file_path.clone(),
                                             cx,
@@ -475,7 +481,7 @@ impl OmniViewShell {
         .detach();
     }
 
-    fn schedule_wordcraft_load(
+    fn schedule_office_conversion(
         &mut self,
         tab_id: TabId,
         doc_path: PathBuf,
@@ -497,20 +503,20 @@ impl OmniViewShell {
             "WordCraft"
         };
 
-        let cache_dir = self.state.wordcraft_cache_dir.clone();
+        let cache_dir = self.state.conversion_cache_dir.clone();
         let path_for_worker = doc_path.clone();
         cx.spawn(async move |this, cx| {
             let result = cx
                 .background_executor()
                 .spawn(async move {
                     let converted = if is_deckcraft {
-                        omniview_format_office::wordcraft::convert_pptx_cached(
+                        omniview_format_office::conversion::convert_pptx_cached(
                             &path_for_worker,
                             &cache_dir,
                             None,
                         )
                     } else {
-                        omniview_format_office::wordcraft::convert_docx_cached(
+                        omniview_format_office::conversion::convert_docx_cached(
                             &path_for_worker,
                             &cache_dir,
                             None,
@@ -1689,7 +1695,8 @@ impl OmniViewShell {
             || self.state.active_pdf().is_some()
             || self.state.active_text().is_some()
             || self.state.active_spreadsheet().is_some()
-            || self.state.active_office().is_some();
+            || self.state.active_office().is_some()
+            || self.state.active_ebook().is_some();
 
         div()
             .flex_none()
@@ -1709,9 +1716,10 @@ impl OmniViewShell {
                     .flex_1()
                     .min_w(px(0.))
                     .gap_1p5()
-                    .child(ghost_button(
+                    .child(icon_button(
                         "toggle-sidebar",
                         "◧",
+                        "Toggle Sidebar (Ctrl+B)",
                         tokens,
                         self.state.sidebar_open,
                         cx.listener(|this, _ev, _w, cx| this.toggle_sidebar(cx)),
@@ -2852,7 +2860,7 @@ impl OmniViewShell {
                             .cursor_pointer()
                             .hover(|s| s.bg(tokens.surface_raised))
                             .tooltip(move |_w, cx| {
-                                crate::ui::text_tooltip("Annotation colour", tokens, cx)
+                                crate::components::text_tooltip("Annotation colour", tokens, cx)
                             })
                             .on_click(cx.listener(|this, _ev, _w, cx| {
                                 if let Some(p) = this.state.active_pdf_mut() {
@@ -3021,7 +3029,7 @@ impl OmniViewShell {
                                     .when(!selected, |this| this.border_1())
                                     .cursor_pointer()
                                     .tooltip(move |_w, cx| {
-                                        crate::ui::text_tooltip(*name, tokens, cx)
+                                        crate::components::text_tooltip(*name, tokens, cx)
                                     })
                                     .on_click(cx.listener(move |this, _ev, _w, cx| {
                                         if let Some(p) = this.state.active_pdf_mut() {
@@ -3845,7 +3853,7 @@ impl OmniViewShell {
 
     fn render_text_toolbar(
         &self,
-        active: &crate::tabs::WorkspaceTab,
+        active: &crate::workspace::tabs::WorkspaceTab,
         txt: &LoadedText,
         tokens: ThemeTokens,
         cx: &mut Context<Self>,
@@ -4017,7 +4025,7 @@ impl OmniViewShell {
 
     fn render_image_toolbar(
         &self,
-        active: &crate::tabs::WorkspaceTab,
+        active: &crate::workspace::tabs::WorkspaceTab,
         image: &LoadedImage,
         tokens: ThemeTokens,
         cx: &mut Context<Self>,
@@ -4162,7 +4170,7 @@ impl OmniViewShell {
     fn render_comic_toolbar(
         &self,
         tab_id: TabId,
-        active: &crate::tabs::WorkspaceTab,
+        active: &crate::workspace::tabs::WorkspaceTab,
         comic: &LoadedComic,
         tokens: ThemeTokens,
         cx: &mut Context<Self>,
@@ -4376,7 +4384,7 @@ impl OmniViewShell {
 
     fn render_spreadsheet_toolbar(
         &self,
-        active: &crate::tabs::WorkspaceTab,
+        active: &crate::workspace::tabs::WorkspaceTab,
         sp: &LoadedSpreadsheet,
         tokens: ThemeTokens,
         cx: &mut Context<Self>,
@@ -4481,7 +4489,7 @@ impl OmniViewShell {
 
     fn render_office_toolbar(
         &self,
-        active: &crate::tabs::WorkspaceTab,
+        active: &crate::workspace::tabs::WorkspaceTab,
         off: &LoadedOffice,
         tokens: ThemeTokens,
         cx: &mut Context<Self>,
@@ -4574,7 +4582,7 @@ impl OmniViewShell {
                                             false
                                         };
                                         if needs_load {
-                                            this.schedule_wordcraft_load(
+                                            this.schedule_office_conversion(
                                                 tab_id,
                                                 doc_path.clone(),
                                                 cx,
@@ -4671,7 +4679,7 @@ impl OmniViewShell {
 
     fn render_ebook_toolbar(
         &self,
-        active: &crate::tabs::WorkspaceTab,
+        active: &crate::workspace::tabs::WorkspaceTab,
         book: &LoadedEbook,
         tokens: ThemeTokens,
         cx: &mut Context<Self>,
@@ -5250,7 +5258,7 @@ impl OmniViewShell {
                                                         "Retry",
                                                         tokens,
                                                         cx.listener(move |this, _ev, _w, cx| {
-                                                            this.schedule_wordcraft_load(
+                                                            this.schedule_office_conversion(
                                                                 retry_id,
                                                                 retry_path.clone(),
                                                                 cx,
@@ -5552,199 +5560,7 @@ impl OmniViewShell {
             }
         }
 
-        let library_rows: Vec<(PathBuf, String, bool, bool)> = {
-            let mut rows = Vec::new();
-            for entry in self.state.favorite_entries.iter().take(4) {
-                rows.push((
-                    entry.path.clone(),
-                    entry.display_name.clone(),
-                    entry.exists,
-                    true,
-                ));
-            }
-            for entry in self.state.recent_entries.iter() {
-                if rows.len() >= 8 {
-                    break;
-                }
-                if !rows.iter().any(|(p, _, _, _)| p == &entry.path) {
-                    rows.push((
-                        entry.path.clone(),
-                        entry.display_name.clone(),
-                        entry.exists,
-                        entry.is_favorite,
-                    ));
-                }
-            }
-            rows
-        };
-
-        div()
-            .id("welcome-scroll")
-            .flex_1()
-            .size_full()
-            .overflow_y_scroll()
-            .bg(tokens.window_background)
-            .child(
-                div()
-                    .w_full()
-                    .flex()
-                    .flex_col()
-                    .items_center()
-                    .px_8()
-                    .py_16()
-                    .gap_8()
-                    .when_some(self.state.error_banner.clone(), |this, err| {
-                        this.child(
-                            div()
-                                .w_full()
-                                .max_w(px(560.))
-                                .px_4()
-                                .py_2p5()
-                                .rounded(px(8.))
-                                .bg(tokens.paper)
-                                .border_1()
-                                .border_color(tokens.danger)
-                                .text_xs()
-                                .text_color(tokens.danger)
-                                .child(err),
-                        )
-                    })
-                    .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .items_center()
-                            .gap_3()
-                            .child(omniview_mark(tokens, 46.0))
-                            .child(
-                                div()
-                                    .text_2xl()
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(tokens.text_primary)
-                                    .child("OmniView"),
-                            )
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(tokens.text_secondary)
-                                    .child("Calm, offline-first reader for your documents."),
-                            )
-                            .child(
-                                div()
-                                    .flex()
-                                    .items_center()
-                                    .gap_2p5()
-                                    .pt_2()
-                                    .child(primary_button(
-                                        "welcome-open",
-                                        "Open Document",
-                                        tokens,
-                                        cx.listener(|this, _ev, _w, cx| this.prompt_open_file(cx)),
-                                    ))
-                                    .child(shell_button(
-                                        "welcome-palette",
-                                        "Commands (Ctrl+K)",
-                                        tokens,
-                                        false,
-                                        cx.listener(|this, _ev, _w, cx| {
-                                            this.state.toggle_palette();
-                                            cx.notify();
-                                        }),
-                                    )),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(tokens.text_disabled)
-                                    .child("Or drop a file anywhere in the window"),
-                            ),
-                    )
-                    .when(!library_rows.is_empty(), |this| {
-                        this.child(
-                            div()
-                                .flex_none()
-                                .w_full()
-                                .max_w(px(560.))
-                                .flex()
-                                .flex_col()
-                                .rounded(px(10.))
-                                .bg(tokens.paper)
-                                .border_1()
-                                .border_color(tokens.border_subtle)
-                                .overflow_hidden()
-                                .child(
-                                    div()
-                                        .px_4()
-                                        .py_2p5()
-                                        .border_b_1()
-                                        .border_color(tokens.border_subtle)
-                                        .text_xs()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(tokens.text_secondary)
-                                        .child("Pinned & Recent"),
-                                )
-                                .children(library_rows.into_iter().enumerate().map(
-                                    |(idx, (path, name, exists, is_fav))| {
-                                        let fmt_label = crate::tabs::classify_extension(&path);
-                                        div()
-                                            .id(("welcome-recent", idx))
-                                            .flex()
-                                            .items_center()
-                                            .justify_between()
-                                            .gap_3()
-                                            .px_4()
-                                            .py_2p5()
-                                            .when(idx > 0, |this| {
-                                                this.border_t_1().border_color(tokens.border_subtle)
-                                            })
-                                            .cursor_pointer()
-                                            .hover(|s| s.bg(tokens.surface_raised))
-                                            .on_click(cx.listener(move |this, _ev, _w, cx| {
-                                                this.open_paths(std::slice::from_ref(&path), cx);
-                                            }))
-                                            .child(
-                                                div()
-                                                    .flex()
-                                                    .items_center()
-                                                    .gap_2()
-                                                    .min_w(px(0.))
-                                                    .flex_1()
-                                                    .when(is_fav, |this| {
-                                                        this.child(
-                                                            div()
-                                                                .text_xs()
-                                                                .text_color(tokens.accent)
-                                                                .child("★"),
-                                                        )
-                                                    })
-                                                    .child(
-                                                        div()
-                                                            .min_w(px(0.))
-                                                            .overflow_hidden()
-                                                            .text_xs()
-                                                            .text_color(if exists {
-                                                                tokens.text_primary
-                                                            } else {
-                                                                tokens.warning
-                                                            })
-                                                            .child(if exists {
-                                                                name
-                                                            } else {
-                                                                format!("{name} (missing)")
-                                                            }),
-                                                    ),
-                                            )
-                                            .child(badge(
-                                                fmt_label,
-                                                tokens.surface_sunken,
-                                                tokens.text_disabled,
-                                            ))
-                                    },
-                                )),
-                        )
-                    }),
-            )
-            .into_any_element()
+        home::render_home_screen(self, &self.welcome_scroll, tokens, cx)
     }
 
     fn render_palette(&self, tokens: ThemeTokens, cx: &mut Context<Self>) -> impl IntoElement {
@@ -6641,6 +6457,22 @@ impl OmniViewShell {
             } else {
                 format!("{} · {}%", off.kind().label(), off.zoom_percent)
             }
+        } else if let Some(book) = self.state.active_ebook() {
+            let label = if book.chapter_count() > 1 {
+                format!(
+                    "Ch {} of {} · {}%",
+                    book.current_chapter + 1,
+                    book.chapter_count(),
+                    book.progress_percent()
+                )
+            } else {
+                "Offline".to_owned()
+            };
+            format!(
+                "{label} · {}px · {}",
+                book.font_size_px,
+                book.font_family.label()
+            )
         } else {
             tab.byte_len
                 .map(format_bytes)

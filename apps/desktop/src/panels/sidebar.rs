@@ -12,9 +12,9 @@ use gpui::{
 };
 use omniview_platform::AppPaths;
 
-use crate::app::OmniViewShell;
+use crate::components::{badge, ghost_button, text_tooltip};
+use crate::shell::OmniViewShell;
 use crate::themes::ThemeTokens;
-use crate::ui::{badge, ghost_button, text_tooltip};
 use crate::views::media::schedule_comic_prefetches;
 use crate::views::pdf::schedule_pdf_prefetches;
 use crate::workspace::SidebarSection;
@@ -64,12 +64,24 @@ pub fn render_sidebar(
                 ))
                 .child(
                     div()
-                        .id("sidebar-scroll")
+                        .relative()
                         .flex_1()
                         .w_full()
                         .min_h(px(0.))
-                        .overflow_y_scroll()
-                        .child(body),
+                        .overflow_hidden()
+                        .child(
+                            div()
+                                .id("sidebar-scroll")
+                                .size_full()
+                                .overflow_y_scroll()
+                                .track_scroll(&shell.sidebar_scroll)
+                                .child(body),
+                        )
+                        .child(crate::components::scrollbar::vertical_scrollbar(
+                            "sidebar-scrollbar",
+                            &shell.sidebar_scroll,
+                            tokens,
+                        )),
                 )
                 .child(
                     div()

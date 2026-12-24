@@ -11,10 +11,10 @@ use gpui::{
 use omniview_document_editor::TextEditor;
 use omniview_format_text::{TextDocument, TextEncoding, TextKind, search_text_lines};
 
-use crate::app::OmniViewShell;
+use crate::components::selectable_text::{SelectableText, TextSelectionState};
+use crate::components::{badge, with_caret};
+use crate::shell::OmniViewShell;
 use crate::themes::ThemeTokens;
-use crate::ui::selectable_text::{SelectableText, TextSelectionState};
-use crate::ui::{badge, with_caret};
 
 /// Runtime state for an open TXT or LOG document.
 pub struct LoadedText {
@@ -175,10 +175,10 @@ pub fn render_text_view(
                     .text_color(tokens.text_secondary)
                     .child(format!(
                         "Showing first {} of {} (large file streaming mode)",
-                        crate::ui::format_bytes(
+                        crate::components::format_bytes(
                             omniview_format_text::MAX_EDITABLE_TEXT_BYTES as u64
                         ),
-                        crate::ui::format_bytes(txt.total_bytes)
+                        crate::components::format_bytes(txt.total_bytes)
                     )),
             )
     });
@@ -346,7 +346,7 @@ pub fn render_text_view(
                             .track_scroll(&txt.list_scroll)
                             .size_full(),
                         )
-                        .child(crate::ui::scrollbar::uniform_list_scrollbar(
+                        .child(crate::components::scrollbar::uniform_list_scrollbar(
                             "text-scrollbar",
                             &txt.list_scroll,
                             tokens,

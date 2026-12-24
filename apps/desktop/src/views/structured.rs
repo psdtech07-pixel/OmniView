@@ -16,10 +16,10 @@ use omniview_format_structured_data::{
     DataNode, StructuredDocument, StructuredKind, format_structured, validate_and_build_tree,
 };
 
-use crate::app::OmniViewShell;
+use crate::components::selectable_text::{SelectableText, TextSelectionState};
+use crate::components::{badge, ghost_button, with_caret};
+use crate::shell::OmniViewShell;
 use crate::themes::ThemeTokens;
-use crate::ui::selectable_text::{SelectableText, TextSelectionState};
-use crate::ui::{badge, ghost_button, with_caret};
 
 /// Skip eager `syntect` highlighting above 256 KiB so large JSON files open instantaneously.
 const MAX_HIGHLIGHT_BYTES: usize = 256 * 1024;
@@ -407,7 +407,7 @@ fn render_source_pane(st: &LoadedStructured, tokens: ThemeTokens) -> impl IntoEl
             .track_scroll(&st.source_scroll)
             .size_full(),
         )
-        .child(crate::ui::scrollbar::uniform_list_scrollbar(
+        .child(crate::components::scrollbar::uniform_list_scrollbar(
             "struct-source-scrollbar",
             &st.source_scroll,
             tokens,
@@ -569,11 +569,13 @@ fn render_tree_pane(
                         .track_scroll(&st.tree_scroll)
                         .size_full(),
                     )
-                    .child(crate::ui::scrollbar::uniform_list_scrollbar(
-                        "struct-tree-scrollbar",
-                        &st.tree_scroll,
-                        tokens,
-                    ))
+                    .child(
+                        crate::components::scrollbar::uniform_list_scrollbar(
+                            "struct-tree-scrollbar",
+                            &st.tree_scroll,
+                            tokens,
+                        ),
+                    )
                 }),
         )
 }

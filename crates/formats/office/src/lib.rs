@@ -5,7 +5,7 @@
 //! raster images (pixel-bomb guarded), slides, and speaker notes without claiming full
 //! Microsoft Office / LibreOffice layout parity. Macros are never executed.
 
-pub mod wordcraft;
+pub mod conversion;
 mod zip_reader;
 
 use std::collections::HashMap;

@@ -1,9 +1,13 @@
-//! Headless WordCraft DOCX-to-PDF conversion and cache coordination.
+//! Headless Office Original-view conversion and cache coordination.
 //!
-//! Invokes the isolated `wordcraft-bridge` helper binary (built separately under
-//! `tools/wordcraft-bridge`) to render DOCX files into PDFs suitable for
-//! OmniView's existing PDFium viewer. Keeps crash/memory isolation and avoids
-//! pulling WordCraft's `krilla` patch into OmniView's main workspace lockfile.
+//! Invokes the isolated helper binaries built separately under `tools/`:
+//! - `wordcraft-bridge` — renders `DOCX` and `ODT` documents into cached PDFs.
+//! - `deckcraft-bridge` — renders `PPTX` presentations into cached PDFs (`ODP` is not yet
+//!   supported upstream and stays on OmniView's built-in slide viewer).
+//!
+//! Output PDFs open inside OmniView's existing PDFium viewer. Keeping these helpers out-of-process
+//! provides crash/memory isolation and keeps their `krilla` patches out of OmniView's workspace
+//! lockfile.
 
 use std::fs;
 use std::path::{Path, PathBuf};

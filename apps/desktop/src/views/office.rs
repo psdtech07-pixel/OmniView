@@ -1,12 +1,15 @@
 //! Serene GPUI views for Office & OpenDocument files (`DOCX`, `ODT`, `RTF`, `PPTX`, `ODP`).
 //!
 //! - **Document formats (`DOCX`/`ODT`/`RTF`):**
-//!   - **`Original` view (default):** preserves actual DOCX fonts, sizes, bold/italic/underline/strike,
-//!     text colours, highlights, alignment, spacing, indentation, paragraph/table shading, page
-//!     breaks, and `<w:sectPr>` page width & margins on a crisp white archival paper sheet.
-//!   - **`Simple` view:** OmniView's serene theme-aware reading sheet for distraction-free reading.
-//! - **Presentation formats (`PPTX`/`ODP`):** crisp 16:9 slide stage with soft elevation shadow,
-//!   keyboard/toolbar navigation, embedded images, and toggleable speaker notes.
+//!   - **`Original` view (default for `DOCX`/`ODT`):** renders via the isolated `wordcraft-bridge`
+//!     helper to a cached PDF displayed inside OmniView's PDFium viewer.
+//!   - **`Simple` view (and `RTF`):** OmniView's serene theme-aware reading sheet.
+//! - **Presentation formats (`PPTX`/`ODP`):**
+//!   - **`PPTX` `Original` view:** renders via the isolated `deckcraft-bridge` helper to a cached
+//!     PDF displayed inside OmniView's PDFium viewer.
+//!   - **`ODP` & `Simple` view:** crisp 16:9 built-in slide stage with soft elevation shadow,
+//!     keyboard/toolbar navigation, embedded images, and toggleable speaker notes (`ODP` Original
+//!     conversion is not yet supported upstream by DeckCraft / `craft-odf`).
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -20,9 +23,9 @@ use omniview_format_office::{
     DocBlock, OfficeContent, OfficeDocument, OfficeKind, TextAlign, TextRunData,
 };
 
-use crate::app::OmniViewShell;
+use crate::components::page_shadow;
+use crate::shell::OmniViewShell;
 use crate::themes::ThemeTokens;
-use crate::ui::page_shadow;
 use crate::views::media::decoded_to_render_image;
 use crate::views::pdf::LoadedPdf;
 
@@ -455,7 +458,7 @@ pub fn render_office_view(
                                 ),
                         ),
                 )
-                .child(crate::ui::scrollbar::vertical_scrollbar(
+                .child(crate::components::scrollbar::vertical_scrollbar(
                     "office-doc-scrollbar",
                     &office.scroll,
                     tokens,
@@ -603,7 +606,7 @@ pub fn render_office_view(
                                 }),
                         ),
                 )
-                .child(crate::ui::scrollbar::vertical_scrollbar(
+                .child(crate::components::scrollbar::vertical_scrollbar(
                     "office-slide-scrollbar",
                     &office.scroll,
                     tokens,

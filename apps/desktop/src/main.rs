@@ -1,11 +1,10 @@
 //! OmniView desktop entry point.
 
-mod app;
 mod commands;
-mod sidebar;
-mod tabs;
+mod components;
+mod panels;
+mod shell;
 mod themes;
-mod ui;
 mod views;
 mod workspace;
 
@@ -17,8 +16,8 @@ use gpui::{
     prelude::*, px, size,
 };
 
-use crate::app::OmniViewShell;
 use crate::commands::default_keybindings;
+use crate::shell::OmniViewShell;
 
 fn main() -> anyhow::Result<()> {
     let cli_paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
