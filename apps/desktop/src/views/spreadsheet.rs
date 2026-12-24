@@ -346,30 +346,41 @@ pub fn render_spreadsheet_view(
                 }))
                 // Virtualized body rows
                 .child(
-                    div().flex_1().min_h(px(0.)).w_full().child(
-                        uniform_list("spreadsheet-rows", body_len, move |range, _w, _cx| {
-                            range
-                                .map(|vis_idx| {
-                                    let r_idx = order_arc[vis_idx];
-                                    let row = rows_arc.get(r_idx).map(Vec::as_slice).unwrap_or(&[]);
-                                    render_grid_row(
-                                        r_idx,
-                                        row,
-                                        col_count,
-                                        col_w,
-                                        row_h,
-                                        false,
-                                        selected,
-                                        active_hit,
-                                        tokens,
-                                        entity.clone(),
-                                    )
-                                })
-                                .collect()
-                        })
-                        .track_scroll(&sp.list_scroll)
-                        .size_full(),
-                    ),
+                    div()
+                        .relative()
+                        .flex_1()
+                        .min_h(px(0.))
+                        .w_full()
+                        .child(
+                            uniform_list("spreadsheet-rows", body_len, move |range, _w, _cx| {
+                                range
+                                    .map(|vis_idx| {
+                                        let r_idx = order_arc[vis_idx];
+                                        let row =
+                                            rows_arc.get(r_idx).map(Vec::as_slice).unwrap_or(&[]);
+                                        render_grid_row(
+                                            r_idx,
+                                            row,
+                                            col_count,
+                                            col_w,
+                                            row_h,
+                                            false,
+                                            selected,
+                                            active_hit,
+                                            tokens,
+                                            entity.clone(),
+                                        )
+                                    })
+                                    .collect()
+                            })
+                            .track_scroll(&sp.list_scroll)
+                            .size_full(),
+                        )
+                        .child(crate::ui::scrollbar::uniform_list_scrollbar(
+                            "sheet-scrollbar",
+                            &sp.list_scroll,
+                            tokens,
+                        )),
                 ),
         )
         // Bottom multi-sheet tab bar (when workbook has > 1 sheet)

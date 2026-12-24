@@ -8,14 +8,15 @@ use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
 
 use gpui::{
-    Context, FontStyle, FontWeight, IntoElement, RenderImage, ScrollHandle, StrikethroughStyle,
-    StyledText, TextRun, UnderlineStyle, div, font, img, prelude::*, px,
+    Context, FontStyle, FontWeight, IntoElement, ListAlignment, ListState, RenderImage,
+    StrikethroughStyle, StyledText, TextRun, UnderlineStyle, div, font, img, list, prelude::*, px,
 };
 use omniview_format_ebook::{BookBlock, EbookDocument, EbookKind, InlineRun};
 
 use crate::app::OmniViewShell;
 use crate::themes::ThemeTokens;
-use crate::ui::{badge, page_shadow};
+use crate::ui::badge;
+use crate::ui::scrollbar::list_state_scrollbar;
 use crate::views::media::decoded_to_render_image;
 
 /// Reading font family choice for reflowable books and HTML.
@@ -148,18 +149,13 @@ pub struct LoadedEbook {
     pub search_hits: Vec<(usize, String)>,
     pub active_hit: usize,
     pub images: HashMap<String, Arc<RenderImage>>,
-    pub scroll: ScrollHandle,
+    pub list_state: ListState,
 }
 
 impl LoadedEbook {
     pub fn from_document(doc: EbookDocument) -> Self {
-        let mut images = HashMap::new();
-        for (id, frame) in &doc.images {
-            if let Some(ri) = decoded_to_render_image(frame) {
-                images.insert(id.clone(), ri);
-            }
-        }
-        Self {
+        let initial_items = Self::chapter_item_count(&doc, 0);
+        let mut book = Self {
             doc,
             current_chapter: 0,
             font_family: BookFontFamily::Serif,
@@ -170,8 +166,32 @@ impl LoadedEbook {
             search_query: String::new(),
             search_hits: Vec::new(),
             active_hit: 0,
-            images,
-            scroll: ScrollHandle::new(),
+            images: HashMap::new(),
+            list_state: ListState::new(initial_items, ListAlignment::Top, px(240.)),
+        };
+        book.ensure_chapter_images();
+        book
+    }
+
+    fn chapter_item_count(doc: &EbookDocument, chapter_idx: usize) -> usize {
+        doc.chapters.get(chapter_idx).map_or(0, |c| c.blocks.len()) + 2
+    }
+
+    /// Lazily uploads only the current chapter's embedded images to GPU memory.
+    pub fn ensure_chapter_images(&mut self) {
+        let Some(chapter) = self.doc.chapters.get(self.current_chapter) else {
+            return;
+        };
+        for block in &chapter.blocks {
+            if let BookBlock::Image {
+                asset_id: Some(id), ..
+            } = block
+                && !self.images.contains_key(id)
+                && let Some(frame) = self.doc.images.get(id)
+                && let Some(ri) = decoded_to_render_image(frame)
+            {
+                self.images.insert(id.clone(), ri);
+            }
         }
     }
 
@@ -186,15 +206,16 @@ impl LoadedEbook {
     pub fn go_to_chapter(&mut self, index: usize) {
         let max = self.chapter_count().saturating_sub(1);
         self.current_chapter = index.min(max);
-        self.scroll.scroll_to_item(0);
+        self.ensure_chapter_images();
+        self.list_state
+            .reset(Self::chapter_item_count(&self.doc, self.current_chapter));
     }
 
     pub fn step_chapter(&mut self, delta: isize) {
         let max = self.chapter_count().saturating_sub(1) as isize;
         let next = (self.current_chapter as isize + delta).clamp(0, max) as usize;
         if next != self.current_chapter {
-            self.current_chapter = next;
-            self.scroll.scroll_to_item(0);
+            self.go_to_chapter(next);
         }
     }
 
@@ -222,7 +243,7 @@ impl LoadedEbook {
         self.search_hits = self.doc.search_entries(query);
         self.active_hit = 0;
         if let Some((ch, _)) = self.search_hits.first() {
-            self.current_chapter = *ch;
+            self.go_to_chapter(*ch);
         }
     }
 
@@ -236,7 +257,8 @@ impl LoadedEbook {
         } else {
             (self.active_hit + len - 1) % len
         };
-        self.current_chapter = self.search_hits[self.active_hit].0;
+        let ch = self.search_hits[self.active_hit].0;
+        self.go_to_chapter(ch);
     }
 
     pub fn progress_percent(&self) -> u16 {
@@ -245,143 +267,162 @@ impl LoadedEbook {
     }
 }
 
-/// Renders the calm, paper-sheet reflowable ebook / offline HTML reading surface.
+/// Renders the calm, lazily virtualized reflowable ebook / offline HTML reading surface.
 pub fn render_ebook_view(
     book: &LoadedEbook,
     tokens: ThemeTokens,
     _cx: &mut Context<OmniViewShell>,
 ) -> impl IntoElement {
-    let chapter = book.doc.chapters.get(book.current_chapter);
     let font_px = f32::from(book.font_size_px);
     let line_h = font_px * book.line_spacing.multiplier();
     let max_w = book.width.max_px();
     let family = book.font_family.font_name();
+    let ch_idx = book.current_chapter;
     let ch_count = book.chapter_count();
     let progress = book.progress_percent();
+    let chapter = book.doc.chapters.get(ch_idx);
+    let blocks_len = chapter.map_or(0, |c| c.blocks.len());
     let word_count = chapter.map_or(0, |c| c.word_count);
+    let blocks_arc: Arc<Vec<BookBlock>> =
+        Arc::new(chapter.map(|c| c.blocks.clone()).unwrap_or_default());
+    let images = book.images.clone();
+    let title = book.doc.title.clone();
+    let author = book.doc.author.clone();
+    let kind_label = book.kind().label();
+    let blocked_scripts = book.doc.blocked_scripts;
+    let blocked_remote = book.doc.blocked_remote_assets;
 
-    let mut body = div()
-        .w_full()
-        .max_w(px(max_w))
-        .mx_auto()
-        .px_10()
-        .py_10()
-        .bg(tokens.paper)
-        .rounded(px(8.))
-        .border_1()
-        .border_color(tokens.border_subtle)
-        .shadow(page_shadow(tokens))
-        .flex()
-        .flex_col()
-        .gap_4();
-
-    // Subtle book title & author header on first chapter
-    if book.current_chapter == 0 && (book.doc.author.is_some() || !book.doc.title.is_empty()) {
-        body = body.child(
+    let list_el = list(book.list_state.clone(), move |ix, _window, _cx| {
+        let content = if ix == 0 {
+            let mut hdr = div().flex().flex_col().gap_3().pt_8().pb_4();
+            if ch_idx == 0 && (author.is_some() || !title.is_empty()) {
+                hdr = hdr.child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .pb_4()
+                        .border_b_1()
+                        .border_color(tokens.border_subtle)
+                        .child(
+                            div()
+                                .text_xs()
+                                .font_weight(FontWeight::MEDIUM)
+                                .text_color(tokens.text_secondary)
+                                .child(kind_label),
+                        )
+                        .child(
+                            div()
+                                .font(font(family))
+                                .text_size(px(font_px + 9.0))
+                                .font_weight(FontWeight::BOLD)
+                                .text_color(tokens.text_primary)
+                                .child(title.clone()),
+                        )
+                        .when_some(author.clone(), |this, a| {
+                            this.child(
+                                div()
+                                    .font(font(family))
+                                    .text_size(px(font_px - 1.0))
+                                    .text_color(tokens.text_secondary)
+                                    .child(a),
+                            )
+                        }),
+                );
+            }
+            if blocked_scripts > 0 || blocked_remote > 0 {
+                hdr = hdr.child(
+                    div()
+                        .flex()
+                        .items_center()
+                        .gap_2()
+                        .px_3()
+                        .py_1p5()
+                        .rounded(px(6.))
+                        .bg(tokens.surface_sunken)
+                        .child(badge("Offline", tokens.accent_soft, tokens.accent))
+                        .child(
+                            div()
+                                .text_xs()
+                                .text_color(tokens.text_secondary)
+                                .child(format!(
+                                    "Blocked {blocked_scripts} script(s) and {blocked_remote} remote asset(s) for privacy."
+                                )),
+                        ),
+                );
+            }
+            hdr.into_any_element()
+        } else if ix <= blocks_len {
             div()
-                .flex()
-                .flex_col()
-                .gap_1()
-                .pb_4()
-                .border_b_1()
+                .pb_3p5()
+                .child(render_block(
+                    &blocks_arc[ix - 1],
+                    &images,
+                    family,
+                    font_px,
+                    line_h,
+                    tokens,
+                ))
+                .into_any_element()
+        } else {
+            div()
+                .pt_6()
+                .pb_10()
+                .mt_2()
+                .border_t_1()
                 .border_color(tokens.border_subtle)
-                .child(
-                    div()
-                        .text_xs()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(tokens.text_secondary)
-                        .child(book.kind().label()),
-                )
-                .child(
-                    div()
-                        .font(font(family))
-                        .text_size(px(font_px + 9.0))
-                        .font_weight(FontWeight::BOLD)
-                        .text_color(tokens.text_primary)
-                        .child(book.doc.title.clone()),
-                )
-                .when_some(book.doc.author.clone(), |this, author| {
-                    this.child(
-                        div()
-                            .font(font(family))
-                            .text_size(px(font_px - 1.0))
-                            .text_color(tokens.text_secondary)
-                            .child(author),
-                    )
-                }),
-        );
-    }
-
-    if book.doc.blocked_scripts > 0 || book.doc.blocked_remote_assets > 0 {
-        body = body.child(
-            div()
                 .flex()
                 .items_center()
-                .gap_2()
-                .px_3()
-                .py_1p5()
-                .rounded(px(6.))
-                .bg(tokens.surface_sunken)
-                .child(badge("Offline", tokens.accent_soft, tokens.accent))
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(tokens.text_secondary)
-                        .child(format!(
-                            "Blocked {} script(s) and {} remote asset(s) for privacy.",
-                            book.doc.blocked_scripts, book.doc.blocked_remote_assets
-                        )),
-                ),
-        );
-    }
+                .justify_between()
+                .text_xs()
+                .text_color(tokens.text_secondary)
+                .child(format!(
+                    "{} {} of {} · {}% complete",
+                    if ch_count > 1 { "Chapter" } else { "Section" },
+                    ch_idx + 1,
+                    ch_count,
+                    progress
+                ))
+                .child(format!("~{word_count} words"))
+                .into_any_element()
+        };
 
-    if let Some(ch) = chapter {
-        for block in &ch.blocks {
-            body = body.child(render_block(
-                block,
-                &book.images,
-                family,
-                font_px,
-                line_h,
-                tokens,
-            ));
-        }
-    }
-
-    // Quiet reading progress footer inside sheet
-    body = body.child(
         div()
-            .pt_6()
-            .mt_2()
-            .border_t_1()
-            .border_color(tokens.border_subtle)
-            .flex()
-            .items_center()
-            .justify_between()
-            .text_xs()
-            .text_color(tokens.text_secondary)
-            .child(format!(
-                "{} {} of {} · {}% complete",
-                if ch_count > 1 { "Chapter" } else { "Section" },
-                book.current_chapter + 1,
-                ch_count,
-                progress
-            ))
-            .child(format!("~{word_count} words")),
-    );
+            .w_full()
+            .px_6()
+            .child(
+                div()
+                    .w_full()
+                    .max_w(px(max_w))
+                    .mx_auto()
+                    .px_10()
+                    .bg(tokens.paper)
+                    .border_l_1()
+                    .border_r_1()
+                    .border_color(tokens.border_subtle)
+                    .when(ix == 0, |d| d.border_t_1().rounded_t(px(8.)))
+                    .when(ix > blocks_len, |d| d.border_b_1().rounded_b(px(8.)))
+                    .child(content),
+            )
+            .into_any_element()
+    })
+    .w_full()
+    .h_full();
 
     div()
-        .id("ebook-scroll-area")
+        .relative()
         .flex_1()
         .w_full()
         .h_full()
         .min_h(px(0.))
-        .overflow_y_scroll()
-        .track_scroll(&book.scroll)
+        .overflow_hidden()
         .bg(tokens.window_background)
-        .px_6()
-        .py_8()
-        .child(body)
+        .child(list_el)
+        .child(list_state_scrollbar(
+            "ebook-scrollbar",
+            &book.list_state,
+            tokens,
+        ))
 }
 
 fn render_block(

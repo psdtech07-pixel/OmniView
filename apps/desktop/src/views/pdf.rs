@@ -1485,22 +1485,32 @@ pub fn render_pdf_view(
         }))
         .child(
             div()
-                .id("pdf-scroll")
+                .relative()
                 .size_full()
-                .overflow_y_scroll()
-                .overflow_x_scroll()
-                .track_scroll(&pdf.scroll)
                 .child(
                     div()
-                        .min_w_full()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .px_10()
-                        .py_8()
-                        .gap_8()
-                        .children(row_els),
-                ),
+                        .id("pdf-scroll")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .overflow_x_scroll()
+                        .track_scroll(&pdf.scroll)
+                        .child(
+                            div()
+                                .min_w_full()
+                                .flex()
+                                .flex_col()
+                                .items_center()
+                                .px_10()
+                                .py_8()
+                                .gap_8()
+                                .children(row_els),
+                        ),
+                )
+                .child(crate::ui::scrollbar::vertical_scrollbar(
+                    "pdf-scrollbar",
+                    &pdf.scroll,
+                    tokens,
+                )),
         )
 }
 

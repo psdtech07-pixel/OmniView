@@ -7,7 +7,8 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use gpui::{
-    ClipboardItem, Context, FontWeight, IntoElement, div, prelude::*, px, rgb, uniform_list,
+    ClipboardItem, Context, FontWeight, IntoElement, UniformListScrollHandle, div, prelude::*, px,
+    rgb, uniform_list,
 };
 use omniview_document_editor::{Diagnostic, TextEditor};
 use omniview_format_markdown::{HighlightSpan, highlight_code};
@@ -88,6 +89,8 @@ pub struct LoadedStructured {
     pub cached_dark: bool,
     pub highlighted_source: Vec<Vec<HighlightSpan>>,
     pub selection: TextSelectionState,
+    pub source_scroll: UniformListScrollHandle,
+    pub tree_scroll: UniformListScrollHandle,
 }
 
 impl LoadedStructured {
@@ -111,6 +114,8 @@ impl LoadedStructured {
             cached_dark: prepared.dark,
             highlighted_source: prepared.highlighted_source,
             selection: TextSelectionState::new(),
+            source_scroll: UniformListScrollHandle::new(),
+            tree_scroll: UniformListScrollHandle::new(),
         }
     }
 
@@ -309,92 +314,104 @@ fn render_source_pane(st: &LoadedStructured, tokens: ThemeTokens) -> impl IntoEl
     let err_line = st.diagnostic.as_ref().map(|d| d.line);
     let caret = st.editing.then(|| st.editor.cursor_line_col());
 
-    div().size_full().px_3().py_2().overflow_hidden().child(
-        uniform_list("struct-source-list", line_count, move |range, _w, _cx| {
-            range
-                .map(|idx| {
-                    let line = raw_lines.get(idx).map(String::as_str).unwrap_or("");
-                    let line_no = idx + 1;
-                    let is_err = err_line == Some(line_no);
-                    let mut text = String::new();
-                    let mut runs = Vec::new();
-                    if let Some((cl, cc)) = caret
-                        && cl == line_no
-                    {
-                        text = with_caret(line, cc);
-                        runs.push(gpui::TextRun {
-                            len: text.len(),
-                            font: gpui::font("monospace"),
-                            color: tokens.text_primary.into(),
-                            background_color: None,
-                            underline: None,
-                            strikethrough: None,
-                        });
-                    } else if let Some(hl) = hl_arc.get(idx).filter(|s| !s.is_empty()) {
-                        for span in hl {
-                            if span.text.is_empty() {
-                                continue;
-                            }
-                            text.push_str(&span.text);
+    div()
+        .relative()
+        .size_full()
+        .px_3()
+        .py_2()
+        .overflow_hidden()
+        .child(
+            uniform_list("struct-source-list", line_count, move |range, _w, _cx| {
+                range
+                    .map(|idx| {
+                        let line = raw_lines.get(idx).map(String::as_str).unwrap_or("");
+                        let line_no = idx + 1;
+                        let is_err = err_line == Some(line_no);
+                        let mut text = String::new();
+                        let mut runs = Vec::new();
+                        if let Some((cl, cc)) = caret
+                            && cl == line_no
+                        {
+                            text = with_caret(line, cc);
                             runs.push(gpui::TextRun {
-                                len: span.text.len(),
+                                len: text.len(),
                                 font: gpui::font("monospace"),
-                                color: rgb(span.fg_rgb).into(),
+                                color: tokens.text_primary.into(),
+                                background_color: None,
+                                underline: None,
+                                strikethrough: None,
+                            });
+                        } else if let Some(hl) = hl_arc.get(idx).filter(|s| !s.is_empty()) {
+                            for span in hl {
+                                if span.text.is_empty() {
+                                    continue;
+                                }
+                                text.push_str(&span.text);
+                                runs.push(gpui::TextRun {
+                                    len: span.text.len(),
+                                    font: gpui::font("monospace"),
+                                    color: rgb(span.fg_rgb).into(),
+                                    background_color: None,
+                                    underline: None,
+                                    strikethrough: None,
+                                });
+                            }
+                        } else {
+                            text.push_str(line);
+                            runs.push(gpui::TextRun {
+                                len: text.len(),
+                                font: gpui::font("monospace"),
+                                color: tokens.text_primary.into(),
                                 background_color: None,
                                 underline: None,
                                 strikethrough: None,
                             });
                         }
-                    } else {
-                        text.push_str(line);
-                        runs.push(gpui::TextRun {
-                            len: text.len(),
-                            font: gpui::font("monospace"),
-                            color: tokens.text_primary.into(),
-                            background_color: None,
-                            underline: None,
-                            strikethrough: None,
-                        });
-                    }
 
-                    div()
-                        .flex_none()
-                        .w_full()
-                        .h(px(21.))
-                        .flex()
-                        .items_center()
-                        .gap_3()
-                        .px_2()
-                        .rounded(px(3.))
-                        .when(is_err, |this| this.bg(tokens.surface_raised))
-                        .child(
-                            div()
-                                .flex_none()
-                                .w(px(38.))
-                                .text_xs()
-                                .text_color(if is_err {
-                                    tokens.danger
-                                } else {
-                                    tokens.text_disabled
-                                })
-                                .child(format!("{line_no:>5}")),
-                        )
-                        .child(div().flex_1().min_w(px(0.)).overflow_hidden().child(
-                            SelectableText::new(
-                                500_000 + idx,
-                                text,
-                                runs,
-                                px(12.5),
-                                px(19.5),
-                                tokens.selection.into(),
-                                sel.clone(),
-                            ),
-                        ))
-                })
-                .collect()
-        })
-        .size_full(),
-    )
+                        div()
+                            .flex_none()
+                            .w_full()
+                            .h(px(21.))
+                            .flex()
+                            .items_center()
+                            .gap_3()
+                            .px_2()
+                            .rounded(px(3.))
+                            .when(is_err, |this| this.bg(tokens.surface_raised))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .w(px(38.))
+                                    .text_xs()
+                                    .text_color(if is_err {
+                                        tokens.danger
+                                    } else {
+                                        tokens.text_disabled
+                                    })
+                                    .child(format!("{line_no:>5}")),
+                            )
+                            .child(div().flex_1().min_w(px(0.)).overflow_hidden().child(
+                                SelectableText::new(
+                                    500_000 + idx,
+                                    text,
+                                    runs,
+                                    px(12.5),
+                                    px(19.5),
+                                    tokens.selection.into(),
+                                    sel.clone(),
+                                ),
+                            ))
+                    })
+                    .collect()
+            })
+            .track_scroll(&st.source_scroll)
+            .size_full(),
+        )
+        .child(crate::ui::scrollbar::uniform_list_scrollbar(
+            "struct-source-scrollbar",
+            &st.source_scroll,
+            tokens,
+        ))
 }
 
 fn render_tree_pane(
@@ -423,6 +440,7 @@ fn render_tree_pane(
                 .max_w(px(960.))
                 .flex_1()
                 .min_h(px(0.))
+                .relative()
                 .p_4()
                 .rounded(px(8.))
                 .bg(tokens.paper)
@@ -548,8 +566,14 @@ fn render_tree_pane(
                                 })
                                 .collect()
                         })
+                        .track_scroll(&st.tree_scroll)
                         .size_full(),
                     )
+                    .child(crate::ui::scrollbar::uniform_list_scrollbar(
+                        "struct-tree-scrollbar",
+                        &st.tree_scroll,
+                        tokens,
+                    ))
                 }),
         )
 }

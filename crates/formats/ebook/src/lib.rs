@@ -29,6 +29,7 @@ use crate::html_parser::parse_html;
 use crate::zip_reader::{ZipEntry, ZipError, index_zip, read_entry_bytes, read_entry_utf8};
 
 const MAX_EMBEDDED_IMAGES: usize = 64;
+const MAX_SINGLE_IMAGE_BYTES: u64 = 8 * 1024 * 1024;
 const MAX_CHAPTERS: usize = 512;
 
 /// Supported ebook and offline web document formats.
@@ -398,6 +399,7 @@ fn parse_epub(
                 let img_path = resolve_zip_path(&ch_dir, src);
                 if validate_archive_entry_path(&img_path).is_ok()
                     && let Some(img_entry) = entries.get(&img_path)
+                    && img_entry.uncompressed_size <= MAX_SINGLE_IMAGE_BYTES
                     && let Ok(raw) = read_entry_bytes(bytes, img_entry, limits)
                     && let Ok(decoded) = decode_image_bytes(&raw, 0, limits)
                 {

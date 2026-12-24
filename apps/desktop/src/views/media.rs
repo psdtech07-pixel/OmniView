@@ -408,18 +408,28 @@ pub fn render_image_view(
     };
 
     div()
-        .id("image-canvas-scroll")
+        .relative()
         .flex_1()
         .size_full()
         .min_h(px(0.))
         .min_w(px(0.))
-        .overflow_scroll()
-        .track_scroll(&image.scroll)
-        .bg(tokens.window_background)
-        .flex()
-        .items_center()
-        .justify_center()
-        .child(content)
+        .child(
+            div()
+                .id("image-canvas-scroll")
+                .size_full()
+                .overflow_scroll()
+                .track_scroll(&image.scroll)
+                .bg(tokens.window_background)
+                .flex()
+                .items_center()
+                .justify_center()
+                .child(content),
+        )
+        .child(crate::ui::scrollbar::vertical_scrollbar(
+            "image-scrollbar",
+            &image.scroll,
+            tokens,
+        ))
 }
 
 /// Renders the CBZ comic reader canvas supporting single, continuous scroll, and two-page spreads.
@@ -435,73 +445,85 @@ pub fn render_comic_view(
     let fit_mode = comic.fit_mode;
 
     div()
-        .id("comic-canvas-scroll")
+        .relative()
         .flex_1()
         .size_full()
         .min_h(px(0.))
         .min_w(px(0.))
-        .overflow_scroll()
-        .track_scroll(&comic.scroll)
-        .bg(tokens.window_background)
         .child(
             div()
-                .w_full()
-                .min_h_full()
-                .flex()
-                .flex_col()
-                .items_center()
-                .py_6()
-                .px_6()
-                .gap_5()
-                .children(rows.into_iter().enumerate().map(|(row_idx, pair)| {
+                .id("comic-canvas-scroll")
+                .size_full()
+                .overflow_scroll()
+                .track_scroll(&comic.scroll)
+                .bg(tokens.window_background)
+                .child(
                     div()
-                        .id(("comic-row", row_idx))
+                        .w_full()
+                        .min_h_full()
                         .flex()
+                        .flex_col()
                         .items_center()
-                        .justify_center()
-                        .gap_3()
-                        .children(pair.into_iter().map(|page_idx| {
-                            let img_opt = comic
-                                .rendered
-                                .get(&(page_idx, rot))
-                                .cloned()
-                                .or_else(|| comic.thumbnails.get(&page_idx).cloned());
-                            let dims = comic.dims.get(&(page_idx, rot)).copied();
-                            let card = div()
-                                .id(("comic-page", page_idx))
-                                .flex_none()
-                                .rounded(px(3.))
-                                .bg(rgb(0x18181b))
-                                .shadow(page_shadow(tokens))
-                                .overflow_hidden()
+                        .py_6()
+                        .px_6()
+                        .gap_5()
+                        .children(rows.into_iter().enumerate().map(|(row_idx, pair)| {
+                            div()
+                                .id(("comic-row", row_idx))
                                 .flex()
                                 .items_center()
-                                .justify_center();
+                                .justify_center()
+                                .gap_3()
+                                .children(pair.into_iter().map(|page_idx| {
+                                    let img_opt = comic
+                                        .rendered
+                                        .get(&(page_idx, rot))
+                                        .cloned()
+                                        .or_else(|| comic.thumbnails.get(&page_idx).cloned());
+                                    let dims = comic.dims.get(&(page_idx, rot)).copied();
+                                    let card = div()
+                                        .id(("comic-page", page_idx))
+                                        .flex_none()
+                                        .rounded(px(3.))
+                                        .bg(rgb(0x18181b))
+                                        .shadow(page_shadow(tokens))
+                                        .overflow_hidden()
+                                        .flex()
+                                        .items_center()
+                                        .justify_center();
 
-                            match img_opt {
-                                Some(ri) if fit_mode => {
-                                    let max_w = if is_spread { 560.0 } else { 980.0 };
-                                    card.child(
-                                        img(ri)
-                                            .max_w(px(max_w))
-                                            .max_h(px(860.))
-                                            .object_fit(gpui::ObjectFit::Contain),
-                                    )
-                                }
-                                Some(ri) => {
-                                    let (pw, ph) = dims.unwrap_or((800, 1100));
-                                    let dw = (pw as f32 * scale).max(60.0);
-                                    let dh = (ph as f32 * scale).max(80.0);
-                                    card.w(px(dw)).h(px(dh)).child(img(ri).w(px(dw)).h(px(dh)))
-                                }
-                                None => card.w(px(540.)).h(px(760.)).child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(tokens.text_secondary)
-                                        .child(format!("Loading page {}…", page_idx + 1)),
-                                ),
-                            }
-                        }))
-                })),
+                                    match img_opt {
+                                        Some(ri) if fit_mode => {
+                                            let max_w = if is_spread { 560.0 } else { 980.0 };
+                                            card.child(
+                                                img(ri)
+                                                    .max_w(px(max_w))
+                                                    .max_h(px(860.))
+                                                    .object_fit(gpui::ObjectFit::Contain),
+                                            )
+                                        }
+                                        Some(ri) => {
+                                            let (pw, ph) = dims.unwrap_or((800, 1100));
+                                            let dw = (pw as f32 * scale).max(60.0);
+                                            let dh = (ph as f32 * scale).max(80.0);
+                                            card.w(px(dw))
+                                                .h(px(dh))
+                                                .child(img(ri).w(px(dw)).h(px(dh)))
+                                        }
+                                        None => card.w(px(540.)).h(px(760.)).child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(tokens.text_secondary)
+                                                .child(format!("Loading page {}…", page_idx + 1)),
+                                        ),
+                                    }
+                                }))
+                        })),
+                ),
         )
+        .child(crate::ui::scrollbar::vertical_scrollbar(
+            "comic-scrollbar",
+            &comic.scroll,
+            tokens,
+        ))
 }

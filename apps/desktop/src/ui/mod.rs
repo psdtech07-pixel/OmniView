@@ -1,5 +1,6 @@
 //! Reusable GPUI UI primitives for OmniView's calm document-viewer shell.
 
+pub mod scrollbar;
 pub mod selectable_text;
 
 use gpui::{

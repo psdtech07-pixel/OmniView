@@ -436,54 +436,64 @@ fn render_rendered_pane(
         .unwrap_or_else(|| md.doc.raw_source.bytes().filter(|&b| b == b'\n').count() + 1);
 
     div()
-        .id("md-rendered-scroll")
+        .relative()
         .size_full()
-        .bg(tokens.window_background)
-        .overflow_y_scroll()
-        .track_scroll(&md.rendered_scroll)
         .child(
             div()
-                .w_full()
-                .flex()
-                .flex_col()
-                .items_center()
-                .px_8()
-                .py_8()
+                .id("md-rendered-scroll")
+                .size_full()
+                .bg(tokens.window_background)
+                .overflow_y_scroll()
+                .track_scroll(&md.rendered_scroll)
                 .child(
-                    // Crisp elevated paper sheet resting on the warm desk surface.
                     div()
-                        .flex_none()
+                        .w_full()
                         .flex()
                         .flex_col()
-                        .w_full()
-                        .max_w(px(max_width + 96.0))
-                        .min_w(px(0.))
-                        .px_12()
-                        .py_10()
-                        .rounded(px(8.))
-                        .bg(tokens.paper)
-                        .border_1()
-                        .border_color(tokens.border_subtle)
-                        .shadow(page_shadow(tokens))
-                        .gap_4()
-                        .children(rendered_blocks)
+                        .items_center()
+                        .px_8()
+                        .py_8()
                         .child(
+                            // Crisp elevated paper sheet resting on the warm desk surface.
                             div()
                                 .flex_none()
-                                .mt_6()
-                                .pt_4()
-                                .border_t_1()
-                                .border_color(tokens.border_subtle)
                                 .flex()
-                                .items_center()
-                                .justify_between()
-                                .text_xs()
-                                .text_color(tokens.text_disabled)
-                                .child("End of document")
-                                .child(format!("{word_count} words · {line_count} lines")),
+                                .flex_col()
+                                .w_full()
+                                .max_w(px(max_width + 96.0))
+                                .min_w(px(0.))
+                                .px_12()
+                                .py_10()
+                                .rounded(px(8.))
+                                .bg(tokens.paper)
+                                .border_1()
+                                .border_color(tokens.border_subtle)
+                                .shadow(page_shadow(tokens))
+                                .gap_4()
+                                .children(rendered_blocks)
+                                .child(
+                                    div()
+                                        .flex_none()
+                                        .mt_6()
+                                        .pt_4()
+                                        .border_t_1()
+                                        .border_color(tokens.border_subtle)
+                                        .flex()
+                                        .items_center()
+                                        .justify_between()
+                                        .text_xs()
+                                        .text_color(tokens.text_disabled)
+                                        .child("End of document")
+                                        .child(format!("{word_count} words · {line_count} lines")),
+                                ),
                         ),
                 ),
         )
+        .child(crate::ui::scrollbar::vertical_scrollbar(
+            "md-rendered-scrollbar",
+            &md.rendered_scroll,
+            tokens,
+        ))
 }
 
 fn render_offline_image_group(
@@ -538,64 +548,80 @@ fn render_source_pane(
     let caret = md.editing.then(|| md.editor.cursor_line_col());
 
     div()
-        .id("md-source-scroll")
+        .relative()
         .size_full()
-        .overflow_y_scroll()
-        .track_scroll(&md.source_scroll)
-        .child(div().w_full().flex().flex_col().p_4().gap_0p5().children(
-            raw_lines.into_iter().enumerate().map(|(idx, raw_line)| {
-                let line_no = idx + 1;
-                let is_match = !needle.is_empty() && raw_line.to_ascii_lowercase().contains(needle);
-                let spans = md.highlighted_source.get(idx);
-                let (text, runs) = if let Some((cl, cc)) = caret
-                    && cl == line_no
-                {
-                    let with_c = with_caret(raw_line, cc);
-                    let len = with_c.len();
-                    (
-                        with_c,
-                        vec![gpui::TextRun {
-                            len,
-                            font: mono_font(),
-                            color: tokens.text_primary.into(),
-                            background_color: None,
-                            underline: None,
-                            strikethrough: None,
-                        }],
-                    )
-                } else {
-                    build_highlight_runs(raw_line, spans, mono_font(), tokens.text_primary.into())
-                };
+        .child(
+            div()
+                .id("md-source-scroll")
+                .size_full()
+                .overflow_y_scroll()
+                .track_scroll(&md.source_scroll)
+                .child(div().w_full().flex().flex_col().p_4().gap_0p5().children(
+                    raw_lines.into_iter().enumerate().map(|(idx, raw_line)| {
+                        let line_no = idx + 1;
+                        let is_match =
+                            !needle.is_empty() && raw_line.to_ascii_lowercase().contains(needle);
+                        let spans = md.highlighted_source.get(idx);
+                        let (text, runs) = if let Some((cl, cc)) = caret
+                            && cl == line_no
+                        {
+                            let with_c = with_caret(raw_line, cc);
+                            let len = with_c.len();
+                            (
+                                with_c,
+                                vec![gpui::TextRun {
+                                    len,
+                                    font: mono_font(),
+                                    color: tokens.text_primary.into(),
+                                    background_color: None,
+                                    underline: None,
+                                    strikethrough: None,
+                                }],
+                            )
+                        } else {
+                            build_highlight_runs(
+                                raw_line,
+                                spans,
+                                mono_font(),
+                                tokens.text_primary.into(),
+                            )
+                        };
 
-                div()
-                    .flex_none()
-                    .w_full()
-                    .min_w(px(0.))
-                    .flex()
-                    .items_start()
-                    .gap_3()
-                    .px_2()
-                    .py_0p5()
-                    .rounded(px(3.))
-                    .when(is_match, |this| this.bg(tokens.selection))
-                    .child(
                         div()
                             .flex_none()
-                            .w(px(36.0 * zoom.max(1.0)))
-                            .text_size(px(11.5 * zoom))
-                            .text_color(tokens.text_disabled)
-                            .child(format!("{line_no:>4}")),
-                    )
-                    .child(div().flex_1().min_w(px(0.)).child(SelectableText::new(
-                        900_000 + idx,
-                        text,
-                        runs,
-                        px(font_px),
-                        px(line_h),
-                        tokens.selection.into(),
-                        sel.clone(),
-                    )))
-            }),
+                            .w_full()
+                            .min_w(px(0.))
+                            .flex()
+                            .items_start()
+                            .gap_3()
+                            .px_2()
+                            .py_0p5()
+                            .rounded(px(3.))
+                            .when(is_match, |this| this.bg(tokens.selection))
+                            .child(
+                                div()
+                                    .flex_none()
+                                    .w(px(36.0 * zoom.max(1.0)))
+                                    .text_size(px(11.5 * zoom))
+                                    .text_color(tokens.text_disabled)
+                                    .child(format!("{line_no:>4}")),
+                            )
+                            .child(div().flex_1().min_w(px(0.)).child(SelectableText::new(
+                                900_000 + idx,
+                                text,
+                                runs,
+                                px(font_px),
+                                px(line_h),
+                                tokens.selection.into(),
+                                sel.clone(),
+                            )))
+                    }),
+                )),
+        )
+        .child(crate::ui::scrollbar::vertical_scrollbar(
+            "md-source-scrollbar",
+            &md.source_scroll,
+            tokens,
         ))
 }
 

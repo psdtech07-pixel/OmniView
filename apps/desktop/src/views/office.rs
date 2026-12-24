@@ -368,91 +368,98 @@ pub fn render_office_view(
             };
 
             div()
-                .id("office-doc-scroll")
+                .relative()
                 .flex_1()
                 .size_full()
                 .min_h(px(0.))
                 .min_w(px(0.))
-                .overflow_y_scroll()
-                .track_scroll(&office.scroll)
-                .bg(tokens.window_background)
                 .child(
                     div()
-                        .w_full()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .py_6()
-                        .px_6()
+                        .id("office-doc-scroll")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .track_scroll(&office.scroll)
+                        .bg(tokens.window_background)
                         .child(
                             div()
-                                .w(px(sheet_w))
-                                .min_h(px(if is_original {
-                                    (page_layout.height_pt * pt_to_px * scale).max(600.0)
-                                } else {
-                                    720.0
-                                }))
-                                .rounded(px(if is_original { 3. } else { 6. }))
-                                .bg(sheet_bg)
-                                .border_1()
-                                .border_color(border_col)
-                                .shadow(page_shadow(tokens))
-                                .pt(px(pad_t))
-                                .pr(px(pad_r))
-                                .pb(px(pad_b))
-                                .pl(px(pad_l))
+                                .w_full()
                                 .flex()
                                 .flex_col()
-                                .when(!is_original, |this| this.gap_3())
-                                .when_some(header_text, |this, h| {
-                                    this.child(
-                                        div()
-                                            .pb_2()
-                                            .mb_3()
-                                            .border_b_1()
-                                            .border_color(border_col)
-                                            .text_xs()
-                                            .text_color(subtle_fg)
-                                            .child(h),
-                                    )
-                                })
-                                .when(blocks.is_empty(), |this| {
-                                    this.child(
-                                        div()
-                                            .text_sm()
-                                            .text_color(subtle_fg)
-                                            .child("No extractable text content in this document."),
-                                    )
-                                })
-                                .children(blocks.iter().enumerate().map(|(idx, block)| {
-                                    let is_hit = active_hit_idx == Some(idx);
-                                    render_doc_block(
-                                        block,
-                                        is_original,
-                                        is_hit,
-                                        scale,
-                                        default_ink,
-                                        default_fg,
-                                        subtle_fg,
-                                        border_col,
-                                        tokens,
-                                        &office.doc_images,
-                                    )
-                                }))
-                                .when_some(footer_text, |this, f| {
-                                    this.child(
-                                        div()
-                                            .pt_2()
-                                            .mt_6()
-                                            .border_t_1()
-                                            .border_color(border_col)
-                                            .text_xs()
-                                            .text_color(subtle_fg)
-                                            .child(f),
-                                    )
-                                }),
+                                .items_center()
+                                .py_6()
+                                .px_6()
+                                .child(
+                                    div()
+                                        .w(px(sheet_w))
+                                        .min_h(px(if is_original {
+                                            (page_layout.height_pt * pt_to_px * scale).max(600.0)
+                                        } else {
+                                            720.0
+                                        }))
+                                        .rounded(px(if is_original { 3. } else { 6. }))
+                                        .bg(sheet_bg)
+                                        .border_1()
+                                        .border_color(border_col)
+                                        .shadow(page_shadow(tokens))
+                                        .pt(px(pad_t))
+                                        .pr(px(pad_r))
+                                        .pb(px(pad_b))
+                                        .pl(px(pad_l))
+                                        .flex()
+                                        .flex_col()
+                                        .when(!is_original, |this| this.gap_3())
+                                        .when_some(header_text, |this, h| {
+                                            this.child(
+                                                div()
+                                                    .pb_2()
+                                                    .mb_3()
+                                                    .border_b_1()
+                                                    .border_color(border_col)
+                                                    .text_xs()
+                                                    .text_color(subtle_fg)
+                                                    .child(h),
+                                            )
+                                        })
+                                        .when(blocks.is_empty(), |this| {
+                                            this.child(div().text_sm().text_color(subtle_fg).child(
+                                                "No extractable text content in this document.",
+                                            ))
+                                        })
+                                        .children(blocks.iter().enumerate().map(|(idx, block)| {
+                                            let is_hit = active_hit_idx == Some(idx);
+                                            render_doc_block(
+                                                block,
+                                                is_original,
+                                                is_hit,
+                                                scale,
+                                                default_ink,
+                                                default_fg,
+                                                subtle_fg,
+                                                border_col,
+                                                tokens,
+                                                &office.doc_images,
+                                            )
+                                        }))
+                                        .when_some(footer_text, |this, f| {
+                                            this.child(
+                                                div()
+                                                    .pt_2()
+                                                    .mt_6()
+                                                    .border_t_1()
+                                                    .border_color(border_col)
+                                                    .text_xs()
+                                                    .text_color(subtle_fg)
+                                                    .child(f),
+                                            )
+                                        }),
+                                ),
                         ),
                 )
+                .child(crate::ui::scrollbar::vertical_scrollbar(
+                    "office-doc-scrollbar",
+                    &office.scroll,
+                    tokens,
+                ))
                 .into_any_element()
         }
         OfficeContent::Presentation { slides } => {
@@ -476,114 +483,131 @@ pub fn render_office_view(
                 .unwrap_or_default();
 
             div()
-                .id("office-slide-scroll")
+                .relative()
                 .flex_1()
                 .size_full()
                 .min_h(px(0.))
                 .min_w(px(0.))
-                .overflow_y_scroll()
-                .track_scroll(&office.scroll)
-                .bg(tokens.window_background)
                 .child(
                     div()
-                        .w_full()
-                        .min_h_full()
-                        .flex()
-                        .flex_col()
-                        .items_center()
-                        .justify_center()
-                        .p_6()
-                        .gap_4()
+                        .id("office-slide-scroll")
+                        .size_full()
+                        .overflow_y_scroll()
+                        .track_scroll(&office.scroll)
+                        .bg(tokens.window_background)
                         .child(
                             div()
-                                .w(px(sw))
-                                .min_h(px(sh))
-                                .rounded(px(8.))
-                                .bg(tokens.paper)
-                                .border_1()
-                                .border_color(tokens.border_subtle)
-                                .shadow(page_shadow(tokens))
-                                .p_10()
+                                .w_full()
+                                .min_h_full()
                                 .flex()
                                 .flex_col()
+                                .items_center()
+                                .justify_center()
+                                .p_6()
                                 .gap_4()
                                 .child(
                                     div()
-                                        .flex()
-                                        .items_start()
-                                        .justify_between()
-                                        .gap_4()
-                                        .border_b_1()
-                                        .border_color(tokens.border_subtle)
-                                        .pb_3()
-                                        .child(
-                                            div()
-                                                .flex_1()
-                                                .text_size(px(26.0 * scale))
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(tokens.text_primary)
-                                                .child(slide.title.clone()),
-                                        )
-                                        .child(
-                                            div().text_xs().text_color(tokens.text_disabled).child(
-                                                format!("{} / {}", slide.number, slides.len()),
-                                            ),
-                                        ),
-                                )
-                                .children(slide.body.iter().map(|line| {
-                                    div()
-                                        .flex()
-                                        .gap_2p5()
-                                        .text_size(px(16.0 * scale))
-                                        .line_height(px(24.0 * scale))
-                                        .text_color(tokens.text_primary)
-                                        .child(div().text_color(tokens.accent).child("•"))
-                                        .child(div().flex_1().child(line.clone()))
-                                }))
-                                .when(!imgs.is_empty(), |this| {
-                                    this.child(div().flex().flex_wrap().gap_3().pt_2().children(
-                                        imgs.into_iter().map(|ri| {
-                                            img(ri)
-                                                .max_w(px(360.0 * scale))
-                                                .max_h(px(240.0 * scale))
-                                                .object_fit(gpui::ObjectFit::Contain)
-                                        }),
-                                    ))
-                                }),
-                        )
-                        .when(office.show_notes, |this| {
-                            if let Some(ref notes) = slide.notes {
-                                this.child(
-                                    div()
                                         .w(px(sw))
-                                        .rounded(px(6.))
-                                        .bg(tokens.surface)
+                                        .min_h(px(sh))
+                                        .rounded(px(8.))
+                                        .bg(tokens.paper)
                                         .border_1()
                                         .border_color(tokens.border_subtle)
-                                        .px_4()
-                                        .py_3()
+                                        .shadow(page_shadow(tokens))
+                                        .p_10()
                                         .flex()
                                         .flex_col()
-                                        .gap_1()
+                                        .gap_4()
                                         .child(
                                             div()
-                                                .text_xs()
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(tokens.text_secondary)
-                                                .child("Speaker Notes"),
+                                                .flex()
+                                                .items_start()
+                                                .justify_between()
+                                                .gap_4()
+                                                .border_b_1()
+                                                .border_color(tokens.border_subtle)
+                                                .pb_3()
+                                                .child(
+                                                    div()
+                                                        .flex_1()
+                                                        .text_size(px(26.0 * scale))
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(tokens.text_primary)
+                                                        .child(slide.title.clone()),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(tokens.text_disabled)
+                                                        .child(format!(
+                                                            "{} / {}",
+                                                            slide.number,
+                                                            slides.len()
+                                                        )),
+                                                ),
                                         )
-                                        .child(
+                                        .children(slide.body.iter().map(|line| {
                                             div()
-                                                .text_xs()
+                                                .flex()
+                                                .gap_2p5()
+                                                .text_size(px(16.0 * scale))
+                                                .line_height(px(24.0 * scale))
                                                 .text_color(tokens.text_primary)
-                                                .child(notes.clone()),
-                                        ),
+                                                .child(div().text_color(tokens.accent).child("•"))
+                                                .child(div().flex_1().child(line.clone()))
+                                        }))
+                                        .when(!imgs.is_empty(), |this| {
+                                            this.child(
+                                                div().flex().flex_wrap().gap_3().pt_2().children(
+                                                    imgs.into_iter().map(|ri| {
+                                                        img(ri)
+                                                            .max_w(px(360.0 * scale))
+                                                            .max_h(px(240.0 * scale))
+                                                            .object_fit(gpui::ObjectFit::Contain)
+                                                    }),
+                                                ),
+                                            )
+                                        }),
                                 )
-                            } else {
-                                this
-                            }
-                        }),
+                                .when(office.show_notes, |this| {
+                                    if let Some(ref notes) = slide.notes {
+                                        this.child(
+                                            div()
+                                                .w(px(sw))
+                                                .rounded(px(6.))
+                                                .bg(tokens.surface)
+                                                .border_1()
+                                                .border_color(tokens.border_subtle)
+                                                .px_4()
+                                                .py_3()
+                                                .flex()
+                                                .flex_col()
+                                                .gap_1()
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .font_weight(FontWeight::SEMIBOLD)
+                                                        .text_color(tokens.text_secondary)
+                                                        .child("Speaker Notes"),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .text_xs()
+                                                        .text_color(tokens.text_primary)
+                                                        .child(notes.clone()),
+                                                ),
+                                        )
+                                    } else {
+                                        this
+                                    }
+                                }),
+                        ),
                 )
+                .child(crate::ui::scrollbar::vertical_scrollbar(
+                    "office-slide-scrollbar",
+                    &office.scroll,
+                    tokens,
+                ))
                 .into_any_element()
         }
     }

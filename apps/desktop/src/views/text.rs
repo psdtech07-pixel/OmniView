@@ -207,6 +207,7 @@ pub fn render_text_view(
                 .items_center()
                 .child(
                     div()
+                        .relative()
                         .w_full()
                         .when(!is_log, |this| this.max_w(px(920.)))
                         .flex_1()
@@ -344,7 +345,12 @@ pub fn render_text_view(
                             })
                             .track_scroll(&txt.list_scroll)
                             .size_full(),
-                        ),
+                        )
+                        .child(crate::ui::scrollbar::uniform_list_scrollbar(
+                            "text-scrollbar",
+                            &txt.list_scroll,
+                            tokens,
+                        )),
                 ),
         )
 }
